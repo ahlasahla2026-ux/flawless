@@ -3,7 +3,8 @@
     python3 -I supabase/tools/math_bank_sql.py MATHLY/mathly2/content OUT_DIR
 
 Reads math_algebra9.json and difficulty.json from mathly's content folder and writes
-OUT_DIR/0005_math_bank_data_<n>.sql files, each small enough for one Supabase migration.
+OUT_DIR/0005_math_bank_data_<n>.sql files, each small enough for one Supabase migration, and
+OUT_DIR/0007_written_questions_data.sql (the worksheets' written questions with their answers).
 Question keys are made exactly as mathly makes them (bank.question_key), so the
 difficulty levels and any later copy line up with mathly's."""
 from __future__ import annotations
@@ -58,6 +59,22 @@ def build(content: Path) -> dict:
     return {"bank": bank, "levels": levels, "lessons": lessons, "skills": skills, "mistakes": mistakes, "questions": questions}
 
 
+def written_rows(bank: dict) -> list[dict]:
+    """The written questions (realtests.proof_pool): a lesson's worksheet (`sheet`), or its `quiz` when it has a title (the
+    parallelogram's proofs), the questions that have a reference answer, keyed "<lesson>:<number>"."""
+    rows = []
+    for unit in bank["units"]:
+        sheet, proof = unit.get("sheet"), False
+        if not sheet and (unit.get("quiz") or {}).get("title"):
+            sheet, proof = unit["quiz"], True
+        for n, q in enumerate((sheet or {}).get("questions", []), 1):
+            if q.get("answer"):
+                rows.append({"key": f"{unit['id']}:{n}", "lesson_id": unit["id"], "position": n, "question": q["question"],
+                             "answer": q["answer"], "steps": q.get("steps") or [], "figure": q.get("figure"), "book": q.get("book"),
+                             "skills": q.get("skills") or [], "is_proof": proof})
+    return rows
+
+
 def main(content: Path, out: Path) -> None:
     b = build(content)
     bank, levels, lessons, skills, mistakes, questions = (b[k] for k in ("bank", "levels", "lessons", "skills", "mistakes", "questions"))
@@ -104,11 +121,19 @@ def main(content: Path, out: Path) -> None:
     if chunk:
         parts.append(head + [q_insert(chunk)])
 
+    written = written_rows(bank)
+    (out / "0007_written_questions_data.sql").write_text("\n\n".join(head + [
+        f"insert into learn.written (bank_id, key, lesson_id, position, question, answer, steps, figure, book, skills, is_proof)\n"
+        f"select '{BANK_ID}', x.key, x.lesson_id, x.position, x.question, x.answer, x.steps, x.figure, x.book,\n"
+        f"       array(select jsonb_array_elements_text(x.skills)), x.is_proof\n"
+        f"from jsonb_to_recordset({literal(written)}) as x(key text, lesson_id text, position int, question text, answer text,\n"
+        f"     steps jsonb, figure text, book jsonb, skills jsonb, is_proof boolean)\n"
+        f"on conflict do nothing;"]) + "\n", encoding="utf-8")
     out.mkdir(parents=True, exist_ok=True)
     for n, part in enumerate(parts, 1):
         (out / f"0005_math_bank_data_{n}.sql").write_text("\n\n".join(part) + "\n", encoding="utf-8")
     print(f"{len(lessons)} lessons, {len(skills)} skills, {len(mistakes)} mistakes, {len(questions)} questions "
-          f"({sum(1 for q in questions if q['key'] in levels)} with a level) in {len(parts)} files")
+          f"({sum(1 for q in questions if q['key'] in levels)} with a level) in {len(parts)} files, {len(written)} written questions")
 
 
 if __name__ == "__main__":
