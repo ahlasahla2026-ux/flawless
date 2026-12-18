@@ -1,0 +1,280 @@
+// The admin dashboard: join requests, people, trips and learning paths.
+// The database refuses every change here unless the signed-in user is an
+// admin (row level security), so this page can't grant rights by itself.
+import {
+  el, run, toast, avatar, displayName, fmtTime, tripDates, pathLabel, openSheet,
+} from './ui.js';
+
+const TABS = [
+  { id: 'requests', label: 'Requests' },
+  { id: 'people', label: 'People' },
+  { id: 'trips', label: 'Trips' },
+  { id: 'paths', label: 'Learning paths' },
+];
+
+export async function renderAdmin(view, supabase) {
+  let tab = null;
+  let data = null;
+
+  async function load() {
+    const [members, trips, paths, tripMembers, pathMembers] = await Promise.all([
+      run(supabase.from('members')
+        .select('user_id, email, full_name, avatar_url, message, status, requested_at, decided_at')
+        .order('requested_at', { ascending: false })),
+      run(supabase.from('trips').select('id, name, starts_on, ends_on, created_at')
+        .order('starts_on', { ascending: true, nullsFirst: false })),
+      run(supabase.from('learning_paths').select('id, subject, title, created_at').order('subject')),
+      run(supabase.from('trip_members').select('trip_id, user_id')),
+      run(supabase.from('learning_path_members').select('path_id, user_id')),
+    ]);
+    data = {
+      members: members || [],
+      trips: trips || [],
+      paths: paths || [],
+      tripMembers: tripMembers || [],
+      pathMembers: pathMembers || [],
+    };
+    data.approved = data.members
+      .filter((m) => m.status === 'approved')
+      .sort((a, b) => displayName(a).localeCompare(displayName(b)));
+    data.pending = data.members.filter((m) => m.status === 'pending');
+    data.declined = data.members.filter((m) => m.status === 'declined');
+    if (!tab) tab = data.pending.length ? 'requests' : 'people';
+  }
+
+  async function refresh() {
+    await load();
+    draw();
+  }
+
+  function draw() {
+    const tabs = el('nav', { class: 'tabs', role: 'tablist' },
+      TABS.map((t) => el('button', {
+        type: 'button', role: 'tab', 'aria-selected': String(t.id === tab),
+        onclick: () => { tab = t.id; draw(); window.scrollTo({ top: 0 }); },
+      }, t.label, t.id === 'requests' && data.pending.length
+        ? el('span', { class: 'badge' }, String(data.pending.length)) : null)));
+
+    const body = {
+      requests: drawRequests,
+      people: drawPeople,
+      trips: drawTrips,
+      paths: drawPaths,
+    }[tab]();
+
+    view.replaceChildren(tabs, body);
+  }
+
+  // ---- Requests ---------------------------------------------------------
+
+  async function decide(member, approve, buttons) {
+    buttons.forEach((b) => { b.disabled = true; });
+    const ok = await run(
+      supabase.rpc('decide_join_request', { p_user_id: member.user_id, p_approve: approve }),
+      approve ? `${displayName(member)} can now use flawless` : 'Request declined');
+    if (ok) await refresh();
+    else buttons.forEach((b) => { b.disabled = false; });
+  }
+
+  function requestRow(m, { showDecline = true } = {}) {
+    const approve = el('button', { type: 'button', class: 'ok' }, 'Approve');
+    const decline = showDecline ? el('button', { type: 'button', class: 'bad' }, 'Decline') : null;
+    const buttons = [approve, decline].filter(Boolean);
+    approve.addEventListener('click', () => decide(m, true, buttons));
+    decline?.addEventListener('click', () => decide(m, false, buttons));
+    return el('li', { class: 'item', style: 'align-items:flex-start' },
+      avatar(m),
+      el('div', { class: 'body' },
+        el('div', { class: 'title' }, displayName(m)),
+        el('div', { class: 'sub' }, m.full_name ? `${m.email} · ` : '', `asked ${fmtTime(m.requested_at)}`),
+        m.message ? el('div', { class: 'note' }, m.message) : null,
+        el('div', { class: 'actions' }, buttons)));
+  }
+
+  function drawRequests() {
+    const wrap = el('div', {},
+      el('section', { class: 'panel' },
+        el('h2', {}, 'New join requests'),
+        data.pending.length
+          ? el('ul', { class: 'list' }, data.pending.map((m) => requestRow(m)))
+          : el('p', { class: 'empty' }, 'No new requests.')));
+    if (data.declined.length) {
+      wrap.append(el('section', { class: 'panel' },
+        el('h2', {}, 'Declined'),
+        el('ul', { class: 'list' }, data.declined.map((m) => requestRow(m, { showDecline: false })))));
+    }
+    return wrap;
+  }
+
+  // ---- Assigning (shared by people, trips and paths) ---------------------
+
+  const isOnTrip = (tripId, userId) =>
+    data.tripMembers.some((r) => r.trip_id === tripId && r.user_id === userId);
+  const isOnPath = (pathId, userId) =>
+    data.pathMembers.some((r) => r.path_id === pathId && r.user_id === userId);
+
+  // A checkbox row that adds or removes one assignment right away.
+  function assignCheck(label, checked, table, row) {
+    const box = el('input', { type: 'checkbox' });
+    box.checked = checked;
+    box.addEventListener('change', async () => {
+      box.disabled = true;
+      const want = box.checked;
+      let q = supabase.from(table);
+      if (want) q = q.insert(row);
+      else {
+        q = q.delete();
+        for (const [k, v] of Object.entries(row)) q = q.eq(k, v);
+      }
+      const ok = await run(q);
+      if (!ok) box.checked = !want;
+      else toast(want ? 'Assigned' : 'Removed');
+      box.disabled = false;
+    });
+    return el('label', { class: 'check' }, box, el('span', {}, label));
+  }
+
+  // ---- People -----------------------------------------------------------
+
+  function openPerson(m) {
+    const { body } = openSheet(displayName(m), refresh);
+    body.append(
+      el('h3', {}, '\uD83E\uDDF3 Trips'),
+      data.trips.length
+        ? el('div', {}, data.trips.map((t) => assignCheck(
+          `${t.name} · ${tripDates(t)}`, isOnTrip(t.id, m.user_id),
+          'trip_members', { trip_id: t.id, user_id: m.user_id })))
+        : el('p', { class: 'empty' }, 'No trips yet. Add one in the Trips tab.'),
+      el('h3', {}, '\uD83D\uDCDA Learning paths'),
+      data.paths.length
+        ? el('div', {}, data.paths.map((p) => assignCheck(
+          pathLabel(p), isOnPath(p.id, m.user_id),
+          'learning_path_members', { path_id: p.id, user_id: m.user_id })))
+        : el('p', { class: 'empty' }, 'No learning paths yet. Add one in the Learning paths tab.'));
+  }
+
+  function drawPeople() {
+    return el('section', { class: 'panel' },
+      el('h2', {}, 'People'),
+      el('p', { class: 'muted', style: 'margin-top:-6px' }, 'Tap someone to choose their trips and learning paths.'),
+      data.approved.length
+        ? el('ul', { class: 'list' }, data.approved.map((m) => {
+          const trips = data.trips.filter((t) => isOnTrip(t.id, m.user_id));
+          const paths = data.paths.filter((p) => isOnPath(p.id, m.user_id));
+          return el('li', {
+            class: 'item tap', tabindex: '0', role: 'button',
+            onclick: () => openPerson(m),
+            onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPerson(m); } },
+          },
+          avatar(m),
+          el('div', { class: 'body' },
+            el('div', { class: 'title' }, displayName(m)),
+            m.full_name ? el('div', { class: 'sub' }, m.email) : null,
+            trips.length || paths.length
+              ? el('div', { class: 'chips' },
+                trips.map((t) => el('span', { class: 'chip' }, '\uD83E\uDDF3 ', t.name)),
+                paths.map((p) => el('span', { class: 'chip' }, '\uD83D\uDCDA ', pathLabel(p))))
+              : el('div', { class: 'sub' }, 'Nothing assigned yet')));
+        }))
+        : el('p', { class: 'empty' }, 'No approved people yet. Approve a request first.'));
+  }
+
+  // ---- Trips and learning paths -------------------------------------------
+
+  function openPeoplePicker(title, isOn, table, rowFor) {
+    const { body } = openSheet(title, refresh);
+    body.append(
+      el('p', { class: 'muted' }, 'Who is on it?'),
+      data.approved.length
+        ? el('div', {}, data.approved.map((m) => assignCheck(
+          displayName(m), isOn(m.user_id), table, rowFor(m.user_id))))
+        : el('p', { class: 'empty' }, 'No approved people yet.'));
+  }
+
+  function namesOn(isOn) {
+    const names = data.approved.filter((m) => isOn(m.user_id)).map(displayName);
+    return names.length ? names.join(', ') : 'Nobody assigned yet';
+  }
+
+  function tapItem(onOpen, ...content) {
+    return el('li', {
+      class: 'item tap', tabindex: '0', role: 'button', onclick: onOpen,
+      onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(); } },
+    }, el('div', { class: 'body' }, content));
+  }
+
+  function drawTrips() {
+    const name = el('input', { id: 'trip-name', required: true, maxlength: '120', placeholder: 'e.g. Eilat, spring break' });
+    const start = el('input', { id: 'trip-start', type: 'date' });
+    const end = el('input', { id: 'trip-end', type: 'date' });
+    const add = el('button', { type: 'submit' }, 'Add trip');
+    const form = el('form', {
+      onsubmit: async (e) => {
+        e.preventDefault();
+        if (start.value && end.value && end.value < start.value) {
+          toast('The trip ends before it starts', true);
+          return;
+        }
+        add.disabled = true;
+        const ok = await run(supabase.from('trips').insert({
+          name: name.value.trim(), starts_on: start.value || null, ends_on: end.value || null,
+        }), 'Trip added');
+        add.disabled = false;
+        if (ok) refresh();
+      },
+    },
+      el('label', { class: 'field', for: 'trip-name' }, 'Trip name'), name,
+      el('div', { class: 'row' },
+        el('div', {}, el('label', { class: 'field', for: 'trip-start' }, 'Starts'), start),
+        el('div', {}, el('label', { class: 'field', for: 'trip-end' }, 'Ends'), end)),
+      add);
+
+    return el('div', {},
+      el('section', { class: 'panel' },
+        el('h2', {}, 'Trips'),
+        data.trips.length
+          ? el('ul', { class: 'list' }, data.trips.map((t) => tapItem(
+            () => openPeoplePicker(t.name, (uid) => isOnTrip(t.id, uid), 'trip_members',
+              (uid) => ({ trip_id: t.id, user_id: uid })),
+            el('div', { class: 'title' }, t.name),
+            el('div', { class: 'sub' }, tripDates(t)),
+            el('div', { class: 'sub' }, namesOn((uid) => isOnTrip(t.id, uid))))))
+          : el('p', { class: 'empty' }, 'No trips yet.')),
+      el('section', { class: 'panel' }, el('h2', {}, 'New trip'), form));
+  }
+
+  function drawPaths() {
+    const subject = el('input', { id: 'path-subject', required: true, maxlength: '80', placeholder: 'e.g. Math, English, Piano' });
+    const title = el('input', { id: 'path-title', maxlength: '120', placeholder: 'Optional, e.g. Fractions' });
+    const add = el('button', { type: 'submit' }, 'Add learning path');
+    const form = el('form', {
+      onsubmit: async (e) => {
+        e.preventDefault();
+        add.disabled = true;
+        const ok = await run(supabase.from('learning_paths').insert({
+          subject: subject.value.trim(), title: title.value.trim() || null,
+        }), 'Learning path added');
+        add.disabled = false;
+        if (ok) refresh();
+      },
+    },
+      el('label', { class: 'field', for: 'path-subject' }, 'Subject'), subject,
+      el('label', { class: 'field', for: 'path-title' }, 'Title'), title,
+      add);
+
+    return el('div', {},
+      el('section', { class: 'panel' },
+        el('h2', {}, 'Learning paths'),
+        data.paths.length
+          ? el('ul', { class: 'list' }, data.paths.map((p) => tapItem(
+            () => openPeoplePicker(pathLabel(p), (uid) => isOnPath(p.id, uid), 'learning_path_members',
+              (uid) => ({ path_id: p.id, user_id: uid })),
+            el('div', { class: 'title' }, pathLabel(p)),
+            el('div', { class: 'sub' }, namesOn((uid) => isOnPath(p.id, uid))))))
+          : el('p', { class: 'empty' }, 'No learning paths yet.')),
+      el('section', { class: 'panel' }, el('h2', {}, 'New learning path'), form));
+  }
+
+  view.replaceChildren(el('p', { class: 'muted center' }, 'Loading…'));
+  await refresh();
+}
