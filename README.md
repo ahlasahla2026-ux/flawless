@@ -22,6 +22,11 @@ After signing in:
 - `supabase/migrations/0001_members_trips_learning_paths.sql` creates the tables and the access rules.
   **Who may see or change what is enforced there, by Supabase row level security**, not by the page,
   because the anon key is public.
+- `learn.js` is a learning path you practise, the [mathly](https://github.com/wzender/mathly) way: a map of
+  lessons and skills, practice from easy to hard, a crown after 3 right answers in a row, and the
+  review list (חזרה). `math.js`, `math-tex.js` and `figures.js` are copied from mathly to draw its math and
+  drawings. The questions and their right answers stay in the database (`supabase/migrations/0004_…`):
+  the page only ever learns "right" or "wrong" and, when wrong, the mistake and a tip.
 - `api/config.js` is a tiny Vercel function that gives the page the Supabase URL and public anon key
   from Vercel environment variables, so no keys live in this repository.
 - `.env.example` lists the two variables.
@@ -99,7 +104,16 @@ Then redeploy (Deployments > ... > Redeploy) so the function picks them up.
    Its result shows one row: `ahlasahla2026@gmail.com`, the only admin.
 4. Do the same with [`supabase/migrations/0003_remove_member.sql`](supabase/migrations/0003_remove_member.sql),
    which lets the admin remove people (People tab, tap someone, **Remove from flawless**).
-5. Optional check: **Table Editor** now lists `flawless_admins`, `members`, `trips`, `trip_members`,
+5. For learning paths you practise, run [`0004_learning_path_practice.sql`](supabase/migrations/0004_learning_path_practice.sql),
+   then the question bank: `0005_math_bank_data_1.sql` and `0005_math_bank_data_2.sql`
+   (mathly's 9th-grade algebra bank, made by `supabase/tools/math_bank_sql.py`). Then add the path:
+
+   ```sql
+   insert into public.learning_paths (subject, title, bank) values ('Math', '9th grade', 'math_algebra9');
+   ```
+
+   (In the flawless project this is already done.)
+6. Optional check: **Table Editor** now lists `flawless_admins`, `members`, `trips`, `trip_members`,
    `learning_paths` and `learning_path_members`, each marked as protected by RLS.
 
 The file makes `ahlasahla2026@gmail.com` the admin. To add another admin later, run this in the SQL editor
@@ -136,6 +150,7 @@ If it says the database isn't set up yet, step 6 hasn't been run in this Supabas
 | Assign people | | | | yes |
 | See trips and paths | | | only their own | all |
 | Remove people (not admins) | | | | yes |
+| Practise a path, see own progress | | | on their own paths | all paths |
 
 A declined request removes that person's assignments. They can ask again later.
 Removing someone deletes their membership and assignments but keeps their sign-in account, so if they sign in again they see **Join flawless** and can ask again.

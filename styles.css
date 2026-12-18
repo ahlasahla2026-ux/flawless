@@ -96,3 +96,78 @@ dialog.sheet::backdrop { background: rgba(0,0,0,.45); }
 .toast.error { background: var(--bad); }
 .foot { margin-top: 28px; text-align: center; font-size: .8rem; color: var(--muted); }
 .sheet-foot { position: sticky; bottom: 0; background: var(--card); padding: 12px 0 4px; margin-top: 8px; border-top: 1px solid var(--line); }
+
+/* Learning paths you practise (learn.js). The bank is Hebrew, so these screens are right to left. */
+.learn .back { margin-bottom: 12px; }
+.learn .small { font-size: .85rem; }
+.learn .crowns { font-size: 1.15rem; font-weight: 700; margin: 0 0 4px; }
+.learn .actions.col { flex-direction: column; margin-top: 14px; }
+.learn > .actions.col { margin-top: 14px; }
+.learn details.lesson { padding: 0; }
+.learn details.lesson summary { list-style: none; display: flex; align-items: center; gap: 12px; padding: 16px 18px; cursor: pointer; }
+.learn details.lesson summary::-webkit-details-marker { display: none; }
+.learn details.lesson[open] summary { border-bottom: 1px solid var(--line); }
+.learn details.lesson .list { padding: 0 18px 8px; }
+.learn .num { flex: 0 0 32px; height: 32px; border-radius: 50%; display: grid; place-items: center;
+              background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+.learn .lname { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.learn .when { display: block; font-weight: 400; font-size: .82rem; color: var(--muted); }
+.learn .count { font-size: .88rem; color: var(--muted); white-space: nowrap; }
+.learn .count.done { color: var(--ok); font-weight: 700; }
+.learn .item.tap::after { content: "‹"; }
+.learn .skill .state { flex: 0 0 24px; text-align: center; font-size: 1.1rem; color: var(--muted); }
+.learn .skill.mastered .title { color: var(--ok); }
+.learn .streak, .learn .crowned { margin: 8px 0 0; font-weight: 600; }
+.learn .crowned { color: var(--ok); }
+.learn .run { display: inline-flex; gap: 5px; vertical-align: middle; margin-inline-start: 6px; }
+.learn .run .dot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--accent); }
+.learn .run .dot.on { background: var(--accent); }
+.learn .qhead { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+.learn .rounddots { display: flex; gap: 4px; flex-wrap: wrap; }
+.learn .rounddots .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--line); }
+.learn .rounddots .dot.right { background: var(--ok); }
+.learn .rounddots .dot.wrong { background: var(--bad); }
+.learn .qtext { font-size: 1.12rem; line-height: 1.7; white-space: pre-line; margin: 6px 0 12px; overflow-wrap: anywhere; }
+.learn .qtext.small { font-size: .98rem; margin: 0 0 6px; }
+.learn .choices { display: grid; gap: 10px; margin-top: 8px; }
+.learn button.choice { background: var(--card); color: var(--fg); border: 1.5px solid var(--line); font-weight: 500;
+                       font-size: 1.05rem; text-align: center; min-height: 52px; }
+.learn button.choice:disabled { opacity: .75; }
+.learn button.choice.right { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); opacity: 1; }
+.learn button.choice.wrong { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 12%, transparent); opacity: 1; }
+.learn .feedback:not(:empty) { margin-top: 14px; display: grid; gap: 10px; }
+.learn .verdict { margin: 0; font-weight: 700; font-size: 1.1rem; }
+.learn .verdict.right { color: var(--ok); }
+.learn .verdict.wrong { color: var(--bad); }
+.learn .crown-now { margin: 0; font-size: 1.5rem; font-weight: 800; text-align: center; }
+.learn .mistake { border-radius: 12px; padding: 12px 14px; background: var(--accent-soft); display: grid; gap: 6px; }
+.learn .mistake .mname { font-weight: 700; }
+.learn .mistake .tip { line-height: 1.6; }
+.learn .mistake button { justify-self: start; }
+.learn .score { font-size: 1.15rem; font-weight: 700; }
+.learn .rounddots { justify-content: center; }
+.learn .qhead .rounddots { justify-content: flex-start; }
+
+/* Math and drawings from mathly's bank (math-tex.js, figures.js) */
+.m { font-family: "STIX Two Math", "Cambria Math", serif; direction: ltr; unicode-bidi: isolate; white-space: nowrap; font-size: 1.05em; }
+.m.m-img { font-size: 1.12em; }
+.m-img svg { display: inline-block; overflow: visible; max-width: none; vertical-align: middle; }
+.mx-figure, .mx-plot { direction: ltr; margin: 8px auto; width: 100%; max-width: 340px; text-align: center; }
+.mx-figure svg, .mx-plot svg { display: block; width: 100%; height: auto; }
+.mx-figure .s { stroke: var(--accent); stroke-width: 2.2; fill: none; stroke-linejoin: round; stroke-linecap: round; }
+.mx-figure .d { stroke: var(--accent); stroke-width: 1.6; stroke-dasharray: 5 4; fill: none; }
+.mx-figure .mk { stroke: var(--fg); stroke-width: 1.4; fill: none; opacity: .75; }
+.mx-figure .g, .mx-plot .g { stroke: var(--line); stroke-width: 1; }
+.mx-figure .ax { stroke: var(--muted); stroke-width: 1.4; }
+.mx-figure circle { fill: var(--accent); }
+.mx-figure text { text-anchor: middle; fill: var(--fg); font: 600 13px system-ui, sans-serif; }
+.mx-figure .v { font-style: italic; font-weight: 700; font-size: 15px; }
+.mx-figure .n { font-weight: 500; font-size: 9px; fill: var(--muted); }
+.mx-figure .t { font-weight: 500; font-size: 13px; fill: var(--muted); }
+.mx-figure p { margin: 2px 0 4px; font-weight: 600; }
+.mx-figure small { font-size: 12px; color: var(--muted); }
+.mx-plot .a { stroke: var(--muted); stroke-width: 1.5; }
+.mx-plot .c { fill: none; stroke: var(--accent); stroke-width: 2.5; }
+.mx-plot circle { fill: var(--accent); }
+.mx-plot text { font: 11px system-ui, sans-serif; fill: var(--muted); }
+.book-ref { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
