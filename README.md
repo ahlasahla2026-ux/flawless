@@ -27,6 +27,10 @@ After signing in:
   review list (חזרה). `math.js`, `math-tex.js` and `figures.js` are copied from mathly to draw its math and
   drawings. The questions and their right answers stay in the database (`supabase/migrations/0004_…`):
   the page only ever learns "right" or "wrong" and, when wrong, the mistake and a tip.
+- `testplan.js` gets a learner ready for a test, the mathly way: the admin sets the test date and its lessons,
+  and the path's map shows the readiness number, the days left and today's step. The plan mixes practice tests
+  and timed simulations on set days with daily practice (rounds of 10 answers) and one written question a day,
+  photographed and checked by AI in the `check-written` Supabase Edge Function (`supabase/functions/check-written`).
 - `api/config.js` is a tiny Vercel function that gives the page the Supabase URL and public anon key
   from Vercel environment variables, so no keys live in this repository.
 - `.env.example` lists the two variables.
@@ -113,6 +117,13 @@ Then redeploy (Deployments > ... > Redeploy) so the function picks them up.
    ```
 
    (In the flawless project this is already done.)
+   For the test plan, run [`0006_test_plan.sql`](supabase/migrations/0006_test_plan.sql) and
+   `0007_written_questions_data.sql`, and deploy `supabase/functions/check-written` (already done in the flawless project).
+
+   **Checking written answers needs an AI key.** In Supabase, open **Edge Functions > Secrets** and add
+   `ANTHROPIC_API_KEY` with a key from the Claude Console (console.anthropic.com). Each check is billed to that key.
+   Optional: `CHECK_MODEL` picks the model (by default `claude-sonnet-5-5`). Without the key, everything else works
+   and the written question says the check isn't connected yet.
 6. Optional check: **Table Editor** now lists `flawless_admins`, `members`, `trips`, `trip_members`,
    `learning_paths` and `learning_path_members`, each marked as protected by RLS.
 
@@ -151,6 +162,7 @@ If it says the database isn't set up yet, step 6 hasn't been run in this Supabas
 | See trips and paths | | | only their own | all |
 | Remove people (not admins) | | | | yes |
 | Practise a path, see own progress | | | on their own paths | all paths |
+| Set a path's test date and lessons | | | | yes |
 
 A declined request removes that person's assignments. They can ask again later.
 Removing someone deletes their membership and assignments but keeps their sign-in account, so if they sign in again they see **Join flawless** and can ask again.
