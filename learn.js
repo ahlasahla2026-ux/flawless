@@ -1,0 +1,273 @@
+// A learning path you can practise, the mathly way (supabase/migrations/0004):
+// a map of lessons and skills, practice on one skill from easy to hard, a crown
+// after 3 right answers in a row, and the review list (חזרה) of wrong answers.
+//
+// Everything is checked in the database: the page never gets a question's
+// right answer, only "right" or "wrong" and, when wrong, the mistake and a tip.
+// The bank is in Hebrew, so these screens are right to left.
+import { el, run, toast, pathLabel } from './ui.js';
+import { fmt } from './math.js';
+import { figures } from './figures.js';
+
+// Bank text is plain text with $…$ for math; fmt() escapes it first, then marks the math.
+function rich(tag, cls, text) {
+  const node = el(tag, { class: cls });
+  node.innerHTML = fmt(text);
+  return node;
+}
+function drawing(question) {
+  const node = el('div', { class: 'figures' });
+  node.innerHTML = figures(question);
+  return node;
+}
+
+// The bank lists the right choice first, so the order on screen is shuffled.
+function shuffled(items) {
+  const out = [...items];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
+// Like replaceChildren, but leaves out null (replaceChildren would show it as the text "null").
+const fill = (node, ...children) => node.replaceChildren(...children.filter((c) => c !== null && c !== undefined));
+
+const STATE_ICON = { mastered: '\uD83D\uDC51', learning: '\u25D0', not_started: '\u25CB' };
+
+export function openPath(view, supabase, pathId, onBack) {
+  const call = (name, args = {}) => supabase.rpc(name, { p_path: pathId, ...args });
+  let drawSeq = 0; // a slower, older draw must not paint over a newer one
+
+  function show(...nodes) {
+    view.replaceChildren(el('div', { class: 'learn', dir: 'rtl', lang: 'he' }, ...nodes));
+    window.scrollTo(0, 0);
+  }
+  const backButton = (label, onClick) =>
+    el('button', { type: 'button', class: 'secondary small back', onclick: onClick }, `\u2192 ${label}`);
+
+  async function load(name, args) {
+    const seq = ++drawSeq;
+    show(el('p', { class: 'muted center' }, 'טוען…'));
+    const data = await run(call(name, args));
+    if (seq !== drawSeq) return null;
+    if (!data) {
+      show(backButton('חזרה לדף הבית', onBack),
+        el('p', { class: 'empty' }, 'לא הצלחנו לטעון את מסלול הלמידה.'));
+      return null;
+    }
+    return data;
+  }
+
+  // ---- The map ---------------------------------------------------------------
+
+  async function drawMap() {
+    const map = await load('learn_map');
+    if (!map) return;
+    const nextId = map.next?.id;
+    const lessons = map.lessons.map((lesson) => {
+      const hasNext = lesson.skills.some((s) => s.id === nextId);
+      const done = lesson.total > 0 && lesson.mastered === lesson.total;
+      return el('details', { class: 'lesson panel', open: hasNext },
+        el('summary', {},
+          el('span', { class: 'num' }, String(lesson.number)),
+          el('span', { class: 'lname' }, lesson.name,
+            lesson.when ? el('span', { class: 'when' }, lesson.when) : null),
+          el('span', { class: 'count' + (done ? ' done' : '') }, `${lesson.mastered}/${lesson.total} \uD83D\uDC51`)),
+        el('ul', { class: 'list' }, lesson.skills.map((s) => el('li', {
+          class: 'item tap skill ' + s.state, tabindex: '0', role: 'button',
+          onclick: () => drawSkill(s.id),
+          onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); drawSkill(s.id); } },
+        },
+          el('span', { class: 'state', 'aria-hidden': 'true' }, STATE_ICON[s.state] || ''),
+          el('div', { class: 'body' }, el('div', { class: 'title' }, s.name))))));
+    });
+
+    show(
+      backButton('חזרה לדף הבית', onBack),
+      el('section', { class: 'panel' },
+        el('h2', {}, pathLabel(map.path)),
+        el('p', { class: 'crowns' }, `\uD83D\uDC51 ${map.crowns} כתרים מתוך ${map.skills}`),
+        el('p', { class: 'muted small' }, 'כתר מקבלים על 3 תשובות נכונות ברצף במיומנות.'),
+        el('div', { class: 'actions col' },
+          map.next ? el('button', { type: 'button', onclick: () => drawSkill(map.next.id) }, `להמשיך: ${map.next.name}`) : null,
+          map.review_count
+            ? el('button', { type: 'button', class: 'secondary', onclick: drawReview }, `חזרה על טעויות (${map.review_count})`)
+            : null)),
+      ...lessons);
+  }
+
+  // ---- Practising one skill ------------------------------------------------------
+
+  function runDots(run) {
+    return el('span', { class: 'run', 'aria-label': `${run} מתוך 3 ברצף` },
+      [0, 1, 2].map((i) => el('span', { class: 'dot' + (i < run ? ' on' : '') })));
+  }
+  function roundDots(round) {
+    return el('div', { class: 'rounddots', 'aria-hidden': 'true' },
+      Array.from({ length: round.total }, (_, i) => el('span', {
+        class: 'dot' + (i < round.results.length ? (round.results[i] ? ' right' : ' wrong') : ''),
+      })));
+  }
+  function mistakeBox(mistake, skillId) {
+    if (!mistake) return el('p', { class: 'muted' }, 'נסו לחשוב שוב על הדרך.');
+    return el('div', { class: 'mistake' },
+      el('div', { class: 'mname' }, mistake.name),
+      mistake.tip ? rich('div', 'tip', mistake.tip) : null,
+      mistake.back && mistake.back !== skillId && mistake.back_name
+        ? el('button', { type: 'button', class: 'secondary small', onclick: () => drawSkill(mistake.back) },
+          `לתרגל: ${mistake.back_name}`)
+        : null);
+  }
+
+  async function drawSkill(skillId, opener = 'learn_skill') {
+    const data = await load(opener, { p_skill: skillId });
+    if (!data) return;
+    if (!data.question) return drawRoundResult(data.skill, data.round, data.state);
+    drawQuestion(data.skill, data.question, data.round, data.run, data.state);
+  }
+
+  function skillHeader(skill, state, run) {
+    return [
+      backButton('למפה', drawMap),
+      el('section', { class: 'panel skill-head' },
+        el('div', { class: 'muted small' }, `שיעור ${skill.lesson.number}: ${skill.lesson.name}`),
+        el('h2', {}, skill.name),
+        skill.description ? rich('p', 'muted', skill.description) : null,
+        state === 'mastered'
+          ? el('p', { class: 'crowned' }, '\uD83D\uDC51 יש לך כתר במיומנות הזו')
+          : el('p', { class: 'streak' }, 'רצף לכתר: ', runDots(run))),
+    ];
+  }
+
+  function drawQuestion(skill, question, round, run, state) {
+    const seq = drawSeq;
+    const feedback = el('div', { class: 'feedback', 'aria-live': 'polite' });
+    const buttons = shuffled(question.choices).map((c) => {
+      const b = el('button', { type: 'button', class: 'choice' });
+      b.innerHTML = fmt(c.text);
+      b.addEventListener('click', () => answer(c.index, b));
+      return b;
+    });
+
+    async function answer(index, button) {
+      buttons.forEach((b) => { b.disabled = true; });
+      const { data, error } = await call('learn_answer', { p_skill: skill.id, p_key: question.key, p_choice: index });
+      if (seq !== drawSeq) return;
+      if (error) {
+        toast(error.message.includes('no longer on the screen') ? 'השאלה התחלפה, טוענים מחדש' : error.message, true);
+        drawSkill(skill.id);
+        return;
+      }
+      button.classList.add(data.correct ? 'right' : 'wrong');
+      const goOn = data.next_question
+        ? () => drawQuestion(skill, data.next_question, data.round, data.run, data.state)
+        : () => drawRoundResult(skill, data.round, data.state);
+      fill(feedback, 
+        data.correct
+          ? el('p', { class: 'verdict right' }, '\u2714 נכון!')
+          : el('p', { class: 'verdict wrong' }, '\u2718 לא נכון'),
+        data.mastered_now ? el('p', { class: 'crown-now' }, '\uD83D\uDC51 קיבלת כתר!') : null,
+        data.correct ? null : mistakeBox(data.mistake, skill.id),
+        data.correct ? null : el('p', { class: 'muted small' }, 'השאלה נוספה לרשימת החזרה.'),
+        el('button', { type: 'button', onclick: goOn }, data.next_question ? 'לשאלה הבאה' : 'לסיכום הסבב'));
+      const streak = view.querySelector('.streak');
+      if (streak) streak.replaceChildren('רצף לכתר: ', runDots(data.run));
+      if (data.state === 'mastered' && streak) streak.replaceWith(el('p', { class: 'crowned' }, '\uD83D\uDC51 יש לך כתר במיומנות הזו'));
+      const dots = view.querySelector('.rounddots');
+      if (dots) dots.replaceWith(roundDots(data.round));
+      feedback.querySelector('button:last-child')?.focus();
+    }
+
+    show(
+      ...skillHeader(skill, state, run),
+      el('section', { class: 'panel question' },
+        el('div', { class: 'qhead' },
+          el('span', { class: 'muted small' }, `שאלה ${round.answered + 1} מתוך ${round.total}`),
+          roundDots(round)),
+        rich('div', 'qtext', question.question),
+        drawing(question),
+        el('div', { class: 'choices' }, buttons),
+        feedback));
+  }
+
+  function drawRoundResult(skill, round, state) {
+    const result = round.result || { right: 0, total: round.total, missed: [] };
+    show(
+      ...skillHeader(skill, state, 0).slice(0, 1),
+      el('section', { class: 'panel center' },
+        el('h2', {}, skill.name),
+        el('p', { class: 'score' }, `סיימת את הסבב: ${result.right} מתוך ${result.total} נכונות`),
+        state === 'mastered' ? el('p', { class: 'crowned' }, '\uD83D\uDC51 יש לך כתר במיומנות הזו') : null,
+        roundDots(round)),
+      result.missed.length
+        ? el('section', { class: 'panel' },
+          el('h3', {}, 'על מה כדאי לחזור'),
+          el('ul', { class: 'list' }, result.missed.map((m) => el('li', { class: 'item missed' },
+            el('div', { class: 'body' },
+              rich('div', 'qtext small', m.question),
+              mistakeBox(m.mistake && { ...m.mistake, back: m.back?.id, back_name: m.back?.name }, skill.id))))))
+        : null,
+      el('div', { class: 'actions col' },
+        el('button', { type: 'button', onclick: () => drawSkill(skill.id, 'learn_new_round') }, 'סבב חדש'),
+        el('button', { type: 'button', class: 'secondary', onclick: drawMap }, 'חזרה למפה')));
+  }
+
+  // ---- The review list (חזרה) -----------------------------------------------------
+
+  async function drawReview() {
+    const data = await load('learn_review');
+    if (!data) return;
+    const queue = data.groups.flatMap((g) => g.cards.map((card) => ({ card, skill: g.skill, lesson: g.lesson })));
+    let count = data.count;
+
+    function drawCard() {
+      const seq = drawSeq;
+      if (!queue.length) {
+        show(backButton('למפה', drawMap),
+          el('section', { class: 'panel center' },
+            el('h2', {}, 'חזרה על טעויות'),
+            el('p', {}, '\uD83C\uDF89 אין שאלות שמחכות לחזרה.'),
+            el('button', { type: 'button', class: 'secondary', onclick: drawMap }, 'חזרה למפה')));
+        return;
+      }
+      const { card, skill, lesson } = queue[0];
+      const feedback = el('div', { class: 'feedback', 'aria-live': 'polite' });
+      const buttons = shuffled(card.choices).map((c) => {
+        const b = el('button', { type: 'button', class: 'choice' });
+        b.innerHTML = fmt(c.text);
+        b.addEventListener('click', async () => {
+          buttons.forEach((x) => { x.disabled = true; });
+          const { data: res, error } = await call('learn_review_answer', { p_key: card.key, p_choice: c.index });
+          if (seq !== drawSeq) return;
+          if (error) { toast(error.message, true); queue.shift(); drawCard(); return; }
+          b.classList.add(res.correct ? 'right' : 'wrong');
+          count = res.count;
+          queue.shift();
+          if (!res.correct) queue.push({ card, skill, lesson }); // it stays on the list; try it again later
+          fill(feedback, 
+            res.correct
+              ? el('p', { class: 'verdict right' }, '\u2714 נכון! השאלה ירדה מהרשימה.')
+              : el('p', { class: 'verdict wrong' }, '\u2718 לא נכון'),
+            res.correct ? null : mistakeBox(res.mistake, skill.id),
+            el('button', { type: 'button', onclick: drawCard }, queue.length ? 'לשאלה הבאה' : 'סיום'));
+        });
+        return b;
+      });
+      show(
+        backButton('למפה', drawMap),
+        el('section', { class: 'panel question' },
+          el('div', { class: 'qhead' },
+            el('span', { class: 'muted small' }, `חזרה על טעויות \u00B7 ${count} שאלות ברשימה`)),
+          el('div', { class: 'muted small' }, `${lesson.name} \u00B7 ${skill.name}`),
+          rich('div', 'qtext', card.question),
+          drawing(card),
+          el('div', { class: 'choices' }, buttons),
+          feedback));
+    }
+    drawCard();
+  }
+
+  drawMap();
+}

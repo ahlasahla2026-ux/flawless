@@ -3,6 +3,7 @@
 // - request waiting: a "waiting for approval" screen
 // - approved: their own trips and learning paths
 import { el, run, toast, tripDates, pathLabel } from './ui.js';
+import { openPath } from './learn.js';
 
 export function renderJoin(view, supabase, me, refresh) {
   const declined = me.status === 'declined';
@@ -51,7 +52,7 @@ export async function renderMemberHome(view, supabase, isCurrent = () => true) {
   // Row level security returns only the trips and paths this person is assigned to.
   const [trips, paths] = await Promise.all([
     run(supabase.from('trips').select('id, name, starts_on, ends_on').order('starts_on', { ascending: true, nullsFirst: false })),
-    run(supabase.from('learning_paths').select('id, subject, title').order('subject')),
+    run(supabase.from('learning_paths').select('id, subject, title, bank').order('subject')),
   ]);
   if (!isCurrent()) return;
 
@@ -68,7 +69,19 @@ export async function renderMemberHome(view, supabase, isCurrent = () => true) {
         'No trips yet.')),
     el('section', { class: 'panel' },
       el('h2', {}, '\uD83D\uDCDA Your learning paths'),
-      list(paths, (p) => el('li', { class: 'item' },
-        el('div', { class: 'body' }, el('div', { class: 'title' }, pathLabel(p)))),
+      list(paths, (p) => {
+        // A path with an exercise bank opens for practice (learn.js).
+        if (!p.bank) {
+          return el('li', { class: 'item' },
+            el('div', { class: 'body' }, el('div', { class: 'title' }, pathLabel(p))));
+        }
+        const open = () => openPath(view, supabase, p.id, () => renderMemberHome(view, supabase));
+        return el('li', {
+          class: 'item tap', tabindex: '0', role: 'button', onclick: open,
+          onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } },
+        }, el('div', { class: 'body' },
+          el('div', { class: 'title' }, pathLabel(p)),
+          el('div', { class: 'sub' }, 'Tap to practise')));
+      },
         'No learning paths yet.')));
 }

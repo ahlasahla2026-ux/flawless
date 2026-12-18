@@ -4,6 +4,7 @@
 import {
   el, run, toast, avatar, displayName, fmtTime, tripDates, pathLabel, openSheet,
 } from './ui.js';
+import { openPath } from './learn.js';
 
 const TABS = [
   { id: 'requests', label: 'Requests' },
@@ -23,7 +24,7 @@ export async function renderAdmin(view, supabase, me, isCurrent = () => true) {
         .order('requested_at', { ascending: false })),
       run(supabase.from('trips').select('id, name, starts_on, ends_on, created_at')
         .order('starts_on', { ascending: true, nullsFirst: false })),
-      run(supabase.from('learning_paths').select('id, subject, title, created_at').order('subject')),
+      run(supabase.from('learning_paths').select('id, subject, title, bank, created_at').order('subject')),
       run(supabase.from('trip_members').select('trip_id, user_id')),
       run(supabase.from('learning_path_members').select('path_id, user_id')),
     ]);
@@ -273,9 +274,14 @@ export async function renderAdmin(view, supabase, me, isCurrent = () => true) {
 
   // ---- Trips and learning paths -------------------------------------------
 
-  function openPeoplePicker(title, isOn, table, rowFor) {
-    const { body } = openSheet(title, refresh);
+  function openPeoplePicker(title, isOn, table, rowFor, onOpenPath) {
+    let leaving = false; // opening the path replaces the dashboard, so don't redraw it on close
+    const { body, close } = openSheet(title, () => { if (!leaving) refresh(); });
     body.append(
+      onOpenPath
+        ? el('button', { type: 'button', class: 'secondary', style: 'margin:10px 0 4px',
+          onclick: () => { leaving = true; close(); onOpenPath(); } }, 'Open this path and practise')
+        : null,
       el('p', { class: 'muted' }, 'Who is on it?'),
       data.approved.length
         ? el('div', {}, data.approved.map((m) => assignCheck(
@@ -360,8 +366,10 @@ export async function renderAdmin(view, supabase, me, isCurrent = () => true) {
         data.paths.length
           ? el('ul', { class: 'list' }, data.paths.map((p) => tapItem(
             () => openPeoplePicker(pathLabel(p), (uid) => isOnPath(p.id, uid), 'learning_path_members',
-              (uid) => ({ path_id: p.id, user_id: uid })),
+              (uid) => ({ path_id: p.id, user_id: uid }),
+              p.bank ? () => openPath(view, supabase, p.id, () => renderAdmin(view, supabase, me, isCurrent)) : null),
             el('div', { class: 'title' }, pathLabel(p)),
+            p.bank ? el('div', { class: 'sub' }, '\uD83D\uDC51 Practice path (lessons, skills and review)') : null,
             el('div', { class: 'sub' }, namesOn((uid) => isOnPath(p.id, uid))))))
           : el('p', { class: 'empty' }, 'No learning paths yet.')),
       el('section', { class: 'panel' }, el('h2', {}, 'New learning path'), form));
