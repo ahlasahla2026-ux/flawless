@@ -68,26 +68,95 @@ export async function renderAdmin(view, supabase, me, isCurrent = () => true) {
 
   // ---- Requests ---------------------------------------------------------
 
-  async function decide(member, approve, buttons) {
+  async function decline(member, buttons) {
     buttons.forEach((b) => { b.disabled = true; });
     const ok = await run(
-      supabase.rpc('decide_join_request', { p_user_id: member.user_id, p_approve: approve }),
-      approve ? `${displayName(member)} can now use flawless` : 'Request declined');
+      supabase.rpc('decide_join_request', { p_user_id: member.user_id, p_approve: false }),
+      'Request declined');
     if (ok) await refresh();
     else buttons.forEach((b) => { b.disabled = false; });
   }
 
+  // Approving opens a sheet where you pick the person's trips and learning
+  // paths (one or more). Approve first, then add the picks: the database only
+  // lets approved members be assigned.
+  function openApprove(m) {
+    const { body, close } = openSheet(`Approve ${displayName(m)}`, null, 'Cancel');
+    const picked = { trips: new Set(), paths: new Set() };
+    const confirm = el('button', { type: 'button', class: 'ok', disabled: true }, 'Approve');
+    const hint = el('p', { class: 'muted center', style: 'margin:8px 0 0;font-size:.88rem' },
+      'Pick at least one trip or learning path.');
+
+    const update = () => {
+      const n = picked.trips.size + picked.paths.size;
+      confirm.disabled = n === 0;
+      confirm.textContent = n === 0 ? 'Approve' : `Approve and add to ${n}`;
+      hint.hidden = n > 0;
+    };
+
+    const pick = (label, set, id) => {
+      const box = el('input', { type: 'checkbox' });
+      box.addEventListener('change', () => {
+        if (box.checked) set.add(id); else set.delete(id);
+        update();
+      });
+      return el('label', { class: 'check' }, box, el('span', {}, label));
+    };
+
+    confirm.addEventListener('click', async () => {
+      confirm.disabled = true;
+      confirm.textContent = 'Approving\u2026';
+      const approved = await run(
+        supabase.rpc('decide_join_request', { p_user_id: m.user_id, p_approve: true }));
+      if (!approved) { update(); return; }
+
+      const results = await Promise.all([
+        picked.trips.size
+          ? supabase.from('trip_members').insert(
+            [...picked.trips].map((trip_id) => ({ trip_id, user_id: m.user_id })))
+          : { error: null },
+        picked.paths.size
+          ? supabase.from('learning_path_members').insert(
+            [...picked.paths].map((path_id) => ({ path_id, user_id: m.user_id })))
+          : { error: null },
+      ]);
+      if (results.some((r) => r.error)) {
+        toast(`${displayName(m)} is approved, but some picks weren\u2019t saved. Add them in People.`, true);
+      } else {
+        toast(`${displayName(m)} can now use flawless`);
+      }
+      close();
+      await refresh();
+    });
+
+    const nothingYet = !data.trips.length && !data.paths.length;
+    body.append(
+      el('p', { class: 'muted' }, 'Choose their trips and learning paths. You can pick more than one.'),
+      el('h3', {}, '\uD83E\uDDF3 Trips'),
+      data.trips.length
+        ? el('div', {}, data.trips.map((t) => pick(`${t.name} \u00b7 ${tripDates(t)}`, picked.trips, t.id)))
+        : el('p', { class: 'empty' }, 'No trips yet.'),
+      el('h3', {}, '\uD83D\uDCDA Learning paths'),
+      data.paths.length
+        ? el('div', {}, data.paths.map((p) => pick(pathLabel(p), picked.paths, p.id)))
+        : el('p', { class: 'empty' }, 'No learning paths yet.'),
+      nothingYet
+        ? el('p', { class: 'msg' }, 'Add a trip or learning path first, in the Trips or Learning paths tab.')
+        : el('div', { class: 'sheet-foot' }, confirm, hint));
+    update();
+  }
+
   function requestRow(m, { showDecline = true } = {}) {
-    const approve = el('button', { type: 'button', class: 'ok' }, 'Approve');
-    const decline = showDecline ? el('button', { type: 'button', class: 'bad' }, 'Decline') : null;
-    const buttons = [approve, decline].filter(Boolean);
-    approve.addEventListener('click', () => decide(m, true, buttons));
-    decline?.addEventListener('click', () => decide(m, false, buttons));
+    const approve = el('button', { type: 'button', class: 'ok' }, 'Approve\u2026');
+    const declineBtn = showDecline ? el('button', { type: 'button', class: 'bad' }, 'Decline') : null;
+    const buttons = [approve, declineBtn].filter(Boolean);
+    approve.addEventListener('click', () => openApprove(m));
+    declineBtn?.addEventListener('click', () => decline(m, buttons));
     return el('li', { class: 'item', style: 'align-items:flex-start' },
       avatar(m),
       el('div', { class: 'body' },
         el('div', { class: 'title' }, displayName(m)),
-        el('div', { class: 'sub' }, m.full_name ? `${m.email} · ` : '', `asked ${fmtTime(m.requested_at)}`),
+        el('div', { class: 'sub' }, m.full_name ? `${m.email} \u00b7 ` : '', `asked ${fmtTime(m.requested_at)}`),
         m.message ? el('div', { class: 'note' }, m.message) : null,
         el('div', { class: 'actions' }, buttons)));
   }

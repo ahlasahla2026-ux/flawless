@@ -95,3 +95,4 @@ dialog.sheet::backdrop { background: rgba(0,0,0,.45); }
          max-width: calc(100% - 32px); box-shadow: 0 4px 16px rgba(0,0,0,.25); z-index: 20; }
 .toast.error { background: var(--bad); }
 .foot { margin-top: 28px; text-align: center; font-size: .8rem; color: var(--muted); }
+.sheet-foot { position: sticky; bottom: 0; background: var(--card); padding: 12px 0 4px; margin-top: 8px; border-top: 1px solid var(--line); }
