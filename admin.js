@@ -137,8 +137,29 @@ export async function renderAdmin(view, supabase, me, isCurrent = () => true) {
 
   // ---- People -----------------------------------------------------------
 
+  async function removePerson(m, button, close) {
+    const name = displayName(m);
+    if (!window.confirm(`Remove ${name} from flawless?\n\nThey lose all their trips and learning paths. ` +
+      'If they sign in again, they can ask to join again.')) return;
+    button.disabled = true;
+    const { error } = await supabase.rpc('remove_member', { p_user_id: m.user_id });
+    if (error) {
+      button.disabled = false;
+      toast(/remove_member/.test(error.message)
+        ? 'Removing isn\u2019t set up yet. Run 0003_remove_member.sql in Supabase (see the README).'
+        : error.message, true);
+      return;
+    }
+    toast(`${name} was removed`);
+    close(); // closing the sheet refreshes the lists
+  }
+
   function openPerson(m) {
-    const { body } = openSheet(displayName(m), refresh);
+    const { body, close } = openSheet(displayName(m), refresh);
+    const isMe = me?.email && m.email === me.email;
+    const remove = isMe ? null
+      : el('button', { type: 'button', class: 'bad' }, 'Remove from flawless');
+    remove?.addEventListener('click', () => removePerson(m, remove, close));
     body.append(
       el('h3', {}, '\uD83E\uDDF3 Trips'),
       data.trips.length
@@ -151,7 +172,8 @@ export async function renderAdmin(view, supabase, me, isCurrent = () => true) {
         ? el('div', {}, data.paths.map((p) => assignCheck(
           pathLabel(p), isOnPath(p.id, m.user_id),
           'learning_path_members', { path_id: p.id, user_id: m.user_id })))
-        : el('p', { class: 'empty' }, 'No learning paths yet. Add one in the Learning paths tab.'));
+        : el('p', { class: 'empty' }, 'No learning paths yet. Add one in the Learning paths tab.'),
+      remove ? el('div', { style: 'margin-top:22px' }, remove) : null);
   }
 
   function drawPeople() {

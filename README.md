@@ -97,7 +97,9 @@ Then redeploy (Deployments > ... > Redeploy) so the function picks them up.
    You should see "Success. No rows returned". Running it again later is harmless.
 3. Do the same with [`supabase/migrations/0002_fix_admin_check.sql`](supabase/migrations/0002_fix_admin_check.sql).
    Its result shows one row: `ahlasahla2026@gmail.com`, the only admin.
-4. Optional check: **Table Editor** now lists `flawless_admins`, `members`, `trips`, `trip_members`,
+4. Do the same with [`supabase/migrations/0003_remove_member.sql`](supabase/migrations/0003_remove_member.sql),
+   which lets the admin remove people (People tab, tap someone, **Remove from flawless**).
+5. Optional check: **Table Editor** now lists `flawless_admins`, `members`, `trips`, `trip_members`,
    `learning_paths` and `learning_path_members`, each marked as protected by RLS.
 
 The file makes `ahlasahla2026@gmail.com` the admin. To add another admin later, run this in the SQL editor
@@ -133,8 +135,10 @@ If it says the database isn't set up yet, step 6 hasn't been run in this Supabas
 | Add trips and learning paths | | | | yes |
 | Assign people | | | | yes |
 | See trips and paths | | | only their own | all |
+| Remove people (not admins) | | | | yes |
 
 A declined request removes that person's assignments. They can ask again later.
+Removing someone deletes their membership and assignments but keeps their sign-in account, so if they sign in again they see **Join flawless** and can ask again.
 
 ## Running locally
 
