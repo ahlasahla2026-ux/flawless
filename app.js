@@ -7,6 +7,7 @@ import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 import { $, el } from './ui.js';
 import { renderJoin, renderPending, renderMemberHome } from './member.js';
 import { renderAdmin } from './admin.js';
+import { startWatching, stopWatching } from './phone.js';
 
 // The Supabase URL and public anon key come from Vercel environment
 // variables, served by the small function in api/config.js. Nothing secret
@@ -81,6 +82,8 @@ if (!config) {
           el('button', { type: 'button', class: 'secondary', onclick: () => supabase.auth.signOut() }, 'Sign out')));
       return;
     }
+    // A photo asked for on another device (a written question) can be taken here (phone.js).
+    if (me.is_admin || me.status === 'approved') startWatching(supabase);
     if (me.is_admin) return renderAdmin(view, supabase, me, isCurrent);
     if (me.status === 'approved') return renderMemberHome(view, supabase, isCurrent);
     if (me.status === 'pending') return renderPending(view, supabase, me, showApp);
@@ -94,6 +97,7 @@ if (!config) {
     $('signed-in').hidden = !user;
     $('signed-out').hidden = !!user;
     if (!user) {
+      stopWatching();
       currentUserId = null;
       drawSeq++; // drop any draw still on its way
       $('view').replaceChildren(el('p', { class: 'muted center' }, 'Loading\u2026'));

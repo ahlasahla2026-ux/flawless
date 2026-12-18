@@ -28,3 +28,43 @@ export function shuffled(items) {
 // Like replaceChildren, but leaves out null (replaceChildren would show it as the text "null").
 export const fill = (node, ...children) => node.replaceChildren(...children.filter((c) => c !== null && c !== undefined));
 
+
+// A photo made smaller on the phone before it's sent (at most 1600 pixels, JPEG).
+export function shrink(file) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+      URL.revokeObjectURL(img.src);
+      resolve(canvas.toDataURL('image/jpeg', 0.85).split(',')[1]);
+    };
+    img.onerror = () => reject(new Error('לא הצלחנו לקרוא את התמונה'));
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+
+// This device's id, kept in the browser: a photo request goes to the account's other devices.
+export function deviceId() {
+  let id = localStorage.getItem('flawless-device');
+  if (!id) {
+    id = (crypto.randomUUID?.() || String(Math.random()).slice(2)) + '';
+    localStorage.setItem('flawless-device', id);
+  }
+  return id;
+}
+
+// Send a photo to the AI check (supabase/functions/check-written). Returns { data } or { error: message }.
+export async function sendForCheck(supabase, workId, photo) {
+  const { data, error } = await supabase.functions.invoke('check-written', {
+    body: { id: workId, image: photo, media_type: 'image/jpeg' },
+  });
+  if (!error) return { data };
+  let message = 'לא הצלחנו לבדוק את הפתרון הפעם. אפשר להגיש שוב.';
+  try { message = (await error.context.json()).message || message; } catch { /* keep the general message */ }
+  return { error: message };
+}
