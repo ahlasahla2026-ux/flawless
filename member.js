@@ -43,7 +43,7 @@ export function renderPending(view, supabase, me, refresh) {
       el('button', { type: 'button', class: 'secondary', onclick: refresh }, 'Check again')));
 }
 
-export async function renderMemberHome(view, supabase) {
+export async function renderMemberHome(view, supabase, isCurrent = () => true) {
   view.replaceChildren(el('p', { class: 'muted center' }, 'Loading…'));
 
   // Row level security returns only the trips and paths this person is assigned to.
@@ -51,6 +51,7 @@ export async function renderMemberHome(view, supabase) {
     run(supabase.from('trips').select('id, name, starts_on, ends_on').order('starts_on', { ascending: true, nullsFirst: false })),
     run(supabase.from('learning_paths').select('id, subject, title').order('subject')),
   ]);
+  if (!isCurrent()) return;
 
   const list = (items, toRow, emptyText) =>
     items && items.length

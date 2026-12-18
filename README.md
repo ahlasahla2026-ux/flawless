@@ -95,17 +95,19 @@ Then redeploy (Deployments > ... > Redeploy) so the function picks them up.
 2. Open [`supabase/migrations/0001_members_trips_learning_paths.sql`](supabase/migrations/0001_members_trips_learning_paths.sql)
    here on GitHub, copy all of it, paste it into the editor and press **Run**.
    You should see "Success. No rows returned". Running it again later is harmless.
-3. Optional check: **Table Editor** now lists `admins`, `members`, `trips`, `trip_members`,
+3. Do the same with [`supabase/migrations/0002_fix_admin_check.sql`](supabase/migrations/0002_fix_admin_check.sql).
+   Its result shows one row: `ahlasahla2026@gmail.com`, the only admin.
+4. Optional check: **Table Editor** now lists `flawless_admins`, `members`, `trips`, `trip_members`,
    `learning_paths` and `learning_path_members`, each marked as protected by RLS.
 
 The file makes `ahlasahla2026@gmail.com` the admin. To add another admin later, run this in the SQL editor
 (use the email in lower case):
 
 ```sql
-insert into public.admins (email) values ('someone@example.com');
+insert into public.flawless_admins (email) values ('someone@example.com');
 ```
 
-To remove one: `delete from public.admins where email = 'someone@example.com';`
+To remove one: `delete from public.flawless_admins where email = 'someone@example.com';`
 Admins can only be changed here, never from the app.
 
 ### 7. Check it
