@@ -213,3 +213,13 @@ dialog.sheet::backdrop { background: rgba(0,0,0,.45); }
 .learn label.photo input { display: none; }
 .learn img.preview { display: block; max-width: 100%; max-height: 320px; margin: 0 auto 10px; border-radius: 10px; }
 .learn details summary { cursor: pointer; font-weight: 600; margin-top: 8px; }
+
+/* Photographing a written answer with the phone (phone.js, testplan.js) */
+.learn .phonebox:not(:empty) { margin: 12px 0; padding: 12px 14px; border-radius: 12px; background: var(--accent-soft); text-align: center; }
+.learn .code { font-size: 1.8rem; letter-spacing: .25em; font-variant-numeric: tabular-nums; }
+.learn details.here { margin-top: 12px; }
+.photo-window { position: fixed; inset: 0; z-index: 30; background: rgba(0,0,0,.45); display: grid; align-items: end; justify-items: center; }
+.photo-window .pw-sheet { width: 100%; max-width: 520px; max-height: 90vh; overflow: auto; background: var(--card); color: var(--fg);
+                          border-radius: 18px 18px 0 0; padding: 18px 18px max(18px, env(safe-area-inset-bottom)); display: grid; gap: 10px; }
+@media (min-width: 640px) { .photo-window { align-items: center; } .photo-window .pw-sheet { border-radius: 18px; } }
+.photo-window .busy { opacity: .6; pointer-events: none; }

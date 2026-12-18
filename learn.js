@@ -255,7 +255,7 @@ export function openPath(view, supabase, pathId, onBack) {
     drawCard();
   }
 
-  const tests = testScreens({ view, call, show, load, backButton, bump: () => ++drawSeq, current: () => drawSeq,
+  const tests = testScreens({ view, call, show, load, backButton, pathId, bump: () => ++drawSeq, current: () => drawSeq,
                                drawMap, drawSkill, mistakeBox, supabase });
   drawMap();
 }

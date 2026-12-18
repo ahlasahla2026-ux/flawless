@@ -27,6 +27,8 @@ After signing in:
   review list (חזרה). `math.js`, `math-tex.js` and `figures.js` are copied from mathly to draw its math and
   drawings. The questions and their right answers stay in the database (`supabase/migrations/0004_…`):
   the page only ever learns "right" or "wrong" and, when wrong, the mistake and a tip.
+- `phone.js` takes the photo of a written answer on the phone: the computer shows a 4-digit code, the phone (signed in
+  to the same account) shows the same code and a camera button, and the photo goes straight to the AI check.
 - `testplan.js` gets a learner ready for a test, the mathly way: the admin sets the test date and its lessons,
   and the path's map shows the readiness number, the days left and today's step. The plan mixes practice tests
   and timed simulations on set days with daily practice (rounds of 10 answers) and one written question a day,

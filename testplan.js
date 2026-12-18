@@ -5,7 +5,7 @@
 // As in learn.js, the page never gets a right answer: a test's result names the mistakes and their tips.
 import { el, run, toast, openSheet } from './ui.js';
 import { fmt } from './math.js';
-import { rich, drawing, shuffled, fill } from './learn-ui.js';
+import { rich, drawing, shuffled, fill, shrink, deviceId, sendForCheck } from './learn-ui.js';
 
 const PLAN_ICON = { practice: '\uD83D\uDCDD', simulation: '\u23F1', daily: '\uD83C\uDFAF' };
 const MARK = { done: '\u2713', today: '\uD83D\uDC49', missed: '\u2014', coming: '\u25CB' };
@@ -326,24 +326,6 @@ export function testScreens(ctx) {
     if (work) drawWritten(work);
   }
 
-  // A photo made smaller on the phone before it's sent (at most 1600 pixels, JPEG).
-  function shrink(file) {
-    return new Promise((resolve, reject) => {
-      const img = new Image();
-      img.onload = () => {
-        const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.round(img.width * scale);
-        canvas.height = Math.round(img.height * scale);
-        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-        URL.revokeObjectURL(img.src);
-        resolve(canvas.toDataURL('image/jpeg', 0.85).split(',')[1]);
-      };
-      img.onerror = () => reject(new Error('לא הצלחנו לקרוא את התמונה'));
-      img.src = URL.createObjectURL(file);
-    });
-  }
-
   function drawWritten(work) {
     const seq = ctx.current();
     const checked = work.state === 'checked';
@@ -367,21 +349,51 @@ export function testScreens(ctx) {
 
     send.addEventListener('click', async () => {
       send.disabled = true;
+      status.classList.remove('error');
       status.textContent = 'בודקים את הפתרון… זה לוקח עד דקה.';
-      const { data, error } = await supabase.functions.invoke('check-written', {
-        body: { id: work.id, image: photo, media_type: 'image/jpeg' },
-      });
+      const { data, error } = await sendForCheck(supabase, work.id, photo);
       if (seq !== ctx.current()) return;
       if (error) {
-        let message = 'לא הצלחנו לבדוק את הפתרון הפעם. אפשר להגיש שוב.';
-        try { message = (await error.context.json()).message || message; } catch { /* keep the general message */ }
-        status.textContent = message;
+        status.textContent = error;
         status.classList.add('error');
         send.disabled = false;
         return;
       }
       drawWritten(data);
     });
+
+    // Photographing with the phone (as in mathly): a request with a 4-digit code that the phone,
+    // signed in to the same account, picks up (phone.js). This screen waits for the grade.
+    const phoneBox = el('div', { class: 'phonebox', 'aria-live': 'polite' });
+    const WORDS = { waiting: 'ממתינים לטלפון…', uploading: 'הטלפון שלח את התמונה. בודקים את הפתרון…',
+      received: 'התשובה התקבלה', failed: 'ההעלאה או הבדיקה לא הצליחו. אפשר לבקש שוב.',
+      expired: 'הבקשה פגה. אפשר לבקש שוב.', superseded: 'הוחלפה בבקשה חדשה' };
+    async function askPhone(button) {
+      button.disabled = true;
+      const request = await run(supabase.rpc('learn_photo_request', { p_path: ctx.pathId, p_work: work.id, p_device: deviceId() }));
+      button.disabled = false;
+      if (!request) return;
+      const draw = (state) => fill(phoneBox,
+        el('p', {}, 'הקוד של הבקשה: ', el('b', { class: 'code', dir: 'ltr' }, request.code)),
+        el('p', { class: 'muted small' }, 'פתחו את flawless בטלפון, באותו חשבון. אם הקוד שם זהה, צלמו את הפתרון.'),
+        el('p', { class: 'status' }, el('b', {}, WORDS[state] || state)));
+      draw(request.state);
+      for (;;) {
+        await new Promise((done) => setTimeout(done, 2000));
+        if (seq !== ctx.current() || !phoneBox.isConnected) return;
+        const now = await supabase.rpc('learn_photo_state', { p_id: request.id });
+        if (seq !== ctx.current()) return;
+        if (now.error) continue;
+        draw(now.data.state);
+        if (now.data.state === 'received') {
+          const fresh = await run(call('learn_written', { p_id: work.id }));
+          if (fresh && seq === ctx.current()) drawWritten(fresh);
+          return;
+        }
+        if (['failed', 'expired', 'superseded'].includes(now.data.state)) return;
+      }
+    }
+    const phoneButton = el('button', { type: 'button', onclick: (e) => askPhone(e.currentTarget) }, '\uD83D\uDCF1 לצלם בטלפון');
 
     const verdictText = { correct: 'נכון ומלא', partial: 'נכון בחלקו', incorrect: 'לא נכון',
       unreadable: 'לא הצלחנו לקרוא את הצילום', needs_review: 'לא היה אפשר לבדוק בוודאות' };
@@ -412,10 +424,14 @@ export function testScreens(ctx) {
               ? 'כתבו את ההוכחה על דף בטבלה של טענה ונימוק, צלמו אותה ושלחו לבדיקה.'
               : 'פתרו על דף והראו את כל הדרך, צלמו את הפתרון ושלחו לבדיקה.',
             ` אפשר לשלוח עוד ${work.checks_left} ${work.checks_left === 1 ? 'פעם' : 'פעמים'}.`),
-          el('label', { class: 'photo' }, '\uD83D\uDCF7 לצלם את הפתרון', input),
-          preview,
-          send,
-          status)
+          phoneButton,
+          phoneBox,
+          el('details', { class: 'here' },
+            el('summary', {}, 'או לצלם במכשיר הזה'),
+            el('label', { class: 'photo' }, '\uD83D\uDCF7 לצלם את הפתרון', input),
+            preview,
+            send,
+            status))
         : el('p', { class: 'muted small center' }, 'השאלה הזו כבר נבדקה 3 פעמים.'),
       el('button', { type: 'button', class: 'secondary', onclick: drawPlan }, 'חזרה לתוכנית'));
   }
