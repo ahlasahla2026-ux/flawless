@@ -10,7 +10,7 @@ export function renderJoin(view, supabase, me, refresh) {
     id: 'join-message', maxlength: '500',
     placeholder: 'Optional: a short note, like who you are in the family',
   });
-  const send = el('button', { type: 'submit' }, declined ? 'Ask again' : 'Ask to join');
+  const send = el('button', { type: 'submit' }, declined ? 'Ask again' : 'Join flawless');
 
   const form = el('form', {
     onsubmit: async (e) => {
@@ -27,10 +27,12 @@ export function renderJoin(view, supabase, me, refresh) {
 
   view.replaceChildren(
     el('section', { class: 'panel narrow' },
-      el('h2', {}, 'Join flawless'),
+      el('h2', {}, declined
+        ? 'Join flawless'
+        : me.firstName ? `Welcome to flawless, ${me.firstName}!` : 'Welcome to flawless!'),
       el('p', { class: 'muted' }, declined
         ? 'Your last request wasn\u2019t approved. You can ask again.'
-        : 'flawless is a private family app. Ask to join, and you\u2019ll get in once your request is approved.'),
+        : 'This is our private family app for trips and learning paths. An admin approves new people.'),
       form));
 }
 

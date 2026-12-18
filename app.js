@@ -84,7 +84,9 @@ if (!config) {
     if (me.is_admin) return renderAdmin(view, supabase, me, isCurrent);
     if (me.status === 'approved') return renderMemberHome(view, supabase, isCurrent);
     if (me.status === 'pending') return renderPending(view, supabase, me, showApp);
-    return renderJoin(view, supabase, me, showApp); // 'none' or 'declined'
+    const meta = sessionData.session.user.user_metadata || {};
+    const firstName = (meta.given_name || meta.full_name || meta.name || '').trim().split(/\s+/)[0] || '';
+    return renderJoin(view, supabase, { ...me, firstName }, showApp); // 'none' or 'declined'
   }
 
   function render(session) {
