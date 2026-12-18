@@ -6,7 +6,7 @@
 -- Security model
 -- * The page uses the public anon key, so every rule lives here, in the database.
 -- * Row level security (RLS) is on for every table.
--- * Admins are listed in public.admins by email. Nobody can read or change that
+-- * Admins are listed in public.flawless_admins by email. Nobody can read or change that
 --   table through the app; only you can, here in the SQL editor.
 -- * Anyone who signs in can ask to join. Only an admin can approve or decline,
 --   create trips and learning paths, and assign people to them.
@@ -16,11 +16,11 @@
 -- Tables
 -- ---------------------------------------------------------------------------
 
-create table if not exists public.admins (
+create table if not exists public.flawless_admins (
   email text primary key check (email = lower(email))
 );
 
-insert into public.admins (email)
+insert into public.flawless_admins (email)
 values ('ahlasahla2026@gmail.com')
 on conflict do nothing;
 
@@ -79,7 +79,9 @@ create index if not exists learning_path_members_user_idx on public.learning_pat
 -- Helper functions
 -- ---------------------------------------------------------------------------
 
--- True when the signed-in user's email is in public.admins.
+-- True when the signed-in user's confirmed email is in public.flawless_admins.
+-- (A flawless-specific table, so an "admins" table from another app in the
+-- same Supabase project can't make someone a flawless admin.)
 -- The email is read from auth.users (set by Supabase Auth), not from anything
 -- the browser sends.
 create or replace function public.is_admin()
@@ -92,8 +94,9 @@ as $$
   select exists (
     select 1
     from auth.users u
-    join public.admins a on a.email = lower(u.email)
+    join public.flawless_admins a on a.email = lower(u.email)
     where u.id = auth.uid()
+      and u.email_confirmed_at is not null
   );
 $$;
 
@@ -266,14 +269,14 @@ create trigger learning_path_members_approved
 -- Row level security
 -- ---------------------------------------------------------------------------
 
-alter table public.admins                enable row level security;
+alter table public.flawless_admins       enable row level security;
 alter table public.members               enable row level security;
 alter table public.trips                 enable row level security;
 alter table public.trip_members          enable row level security;
 alter table public.learning_paths        enable row level security;
 alter table public.learning_path_members enable row level security;
 
--- admins: no policies at all, so the app can't read or change it.
+-- flawless_admins: no policies at all, so the app can't read or change it.
 
 -- members: you see your own row; an admin sees everyone.
 -- Changes go through request_to_join and decide_join_request only.
@@ -341,7 +344,7 @@ create policy "learning_path_members: read own" on public.learning_path_members
 -- what the policies above allow.
 -- ---------------------------------------------------------------------------
 
-revoke all on public.admins, public.members, public.trips, public.trip_members,
+revoke all on public.flawless_admins, public.members, public.trips, public.trip_members,
               public.learning_paths, public.learning_path_members
   from anon, authenticated;
 
