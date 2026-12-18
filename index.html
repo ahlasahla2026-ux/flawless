@@ -2,47 +2,20 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#3157d5">
   <title>flawless</title>
-  <style>
-    :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
-    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #f6f7fb; color: #1d2433; }
-    main { width: 100%; max-width: 520px; padding: 24px; text-align: center; box-sizing: border-box; }
-    h1 { font-size: 2.4rem; margin: 0 0 4px; }
-    p.tag { margin: 0 0 24px; opacity: .75; }
-    .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-    .card { background: #fff; border-radius: 14px; padding: 18px; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
-    .card h2 { font-size: 1.1rem; margin: 6px 0 4px; }
-    .card p { margin: 0; font-size: .9rem; opacity: .75; }
-    .emoji { font-size: 1.8rem; }
-    .panel { background: #fff; border-radius: 14px; padding: 20px; box-shadow: 0 1px 4px rgba(0,0,0,.08); text-align: left; }
-    .panel h2 { font-size: 1.15rem; margin: 0 0 14px; text-align: center; }
-    button, input { font: inherit; border-radius: 10px; box-sizing: border-box; width: 100%; padding: 11px 14px; }
-    button { border: 0; cursor: pointer; background: #3157d5; color: #fff; font-weight: 600; }
-    button.secondary { background: transparent; color: inherit; border: 1px solid rgba(127,127,127,.4); font-weight: 500; }
-    button:disabled { opacity: .6; cursor: default; }
-    input { border: 1px solid rgba(127,127,127,.4); background: transparent; color: inherit; margin-bottom: 10px; }
-    .or { text-align: center; margin: 14px 0; font-size: .85rem; opacity: .6; }
-    .msg { margin: 12px 0 0; font-size: .9rem; text-align: center; min-height: 1.2em; }
-    .msg.error { color: #c2412d; }
-    .who { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; text-align: left; }
-    .who button { width: auto; }
-    [hidden] { display: none !important; }
-    footer { margin-top: 24px; font-size: .8rem; opacity: .6; }
-    @media (prefers-color-scheme: dark) {
-      body { background: #141821; color: #e8ebf2; }
-      .card, .panel { background: #1e2430; }
-      .msg.error { color: #ff8a73; }
-    }
-  </style>
+  <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
-  <main>
-    <h1>flawless</h1>
-    <p class="tag">Our family app</p>
+  <main id="main">
+    <header class="top">
+      <h1>flawless</h1>
+      <p class="tag">Our family app</p>
+    </header>
 
     <!-- Shown while signed out -->
-    <section id="signed-out" class="panel" hidden>
+    <section id="signed-out" class="panel narrow" hidden>
       <h2>Sign in</h2>
       <button id="google" type="button">Continue with Google</button>
       <div class="or">or get a sign-in link by email</div>
@@ -57,21 +30,20 @@
     <section id="signed-in" hidden>
       <div class="who">
         <span>Signed in as <strong id="user-name"></strong></span>
-        <button id="sign-out" type="button" class="secondary">Sign out</button>
+        <button id="sign-out" type="button" class="secondary small">Sign out</button>
       </div>
-      <div class="cards">
-        <section class="card"><div class="emoji">🧳</div><h2>Family trips</h2><p>Coming soon</p></section>
-        <section class="card"><div class="emoji">📚</div><h2>Learning paths</h2><p>One for each child, coming soon</p></section>
-      </div>
+      <!-- app.js puts the join screen, the member home or the admin dashboard here -->
+      <div id="view"><p class="muted center">Loading…</p></div>
     </section>
 
     <p id="setup-msg" class="msg error" hidden></p>
 
-    <footer>Deploy check: page loaded <span id="loaded"></span></footer>
+    <footer class="foot">Deploy check: page loaded <span id="loaded"></span></footer>
   </main>
-  <script>
-    document.getElementById('loaded').textContent = new Date().toLocaleString();
-  </script>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+
+  <script>document.getElementById('loaded').textContent = new Date().toLocaleString();</script>
   <script type="module" src="/app.js"></script>
 </body>
 </html>

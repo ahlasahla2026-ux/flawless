@@ -5,10 +5,23 @@ A family app for planning family trips and keeping a learning path for each chil
 This version is a static page with sign-in through [Supabase Auth](https://supabase.com/docs/guides/auth):
 **Continue with Google**, or a sign-in link sent by email. There is still no build step.
 
+After signing in:
+
+- **The admin** (`ahlasahla2026@gmail.com`) gets a dashboard that works on a phone, with four tabs:
+  **Requests** (approve or decline people who asked to join), **People** (tap someone to tick their
+  trips and learning paths), **Trips** and **Learning paths** (add new ones, tap one to choose who's on it).
+- **Everyone else** first sees a **Join flawless** screen. Their request shows up in the admin's
+  Requests tab. Once approved, they see the trips and learning paths they're assigned to, and nothing else.
+
 ## How it fits together
 
-- `index.html` is the page. It shows the sign-in box when signed out, and the app when signed in.
-- `app.js` does the sign-in with `supabase-js`, loaded from a CDN.
+- `index.html` is the page and `styles.css` its look.
+- `app.js` does the sign-in with `supabase-js`, loaded from a CDN, then picks the screen:
+  `admin.js` (the dashboard) or `member.js` (join request, waiting, or your trips and paths).
+  `ui.js` has small shared helpers.
+- `supabase/migrations/0001_members_trips_learning_paths.sql` creates the tables and the access rules.
+  **Who may see or change what is enforced there, by Supabase row level security**, not by the page,
+  because the anon key is public.
 - `api/config.js` is a tiny Vercel function that gives the page the Supabase URL and public anon key
   from Vercel environment variables, so no keys live in this repository.
 - `.env.example` lists the two variables.
@@ -76,11 +89,50 @@ Production (and Preview if you want):
 
 Then redeploy (Deployments > ... > Redeploy) so the function picks them up.
 
-### 6. Check it
+### 6. Create the tables and access rules
+
+1. In Supabase, open **SQL Editor > New query**.
+2. Open [`supabase/migrations/0001_members_trips_learning_paths.sql`](supabase/migrations/0001_members_trips_learning_paths.sql)
+   here on GitHub, copy all of it, paste it into the editor and press **Run**.
+   You should see "Success. No rows returned". Running it again later is harmless.
+3. Optional check: **Table Editor** now lists `admins`, `members`, `trips`, `trip_members`,
+   `learning_paths` and `learning_path_members`, each marked as protected by RLS.
+
+The file makes `ahlasahla2026@gmail.com` the admin. To add another admin later, run this in the SQL editor
+(use the email in lower case):
+
+```sql
+insert into public.admins (email) values ('someone@example.com');
+```
+
+To remove one: `delete from public.admins where email = 'someone@example.com';`
+Admins can only be changed here, never from the app.
+
+### 7. Check it
 
 Open your site. You should see **Sign in**. Try **Continue with Google**, and try the email link.
-After signing in you see your name and the family cards; **Sign out** brings the sign-in box back.
+
+- Signed in as `ahlasahla2026@gmail.com` you get the dashboard.
+- Signed in with any other account you get **Join flawless**. Send a request, then sign in as the admin:
+  it's in **Requests**. Approve it, add a trip in **Trips**, and tick that person in **People**.
+  Signed back in as them, they now see that trip.
+
 If the page says sign-in isn't set up yet, the two Vercel variables are missing or the site wasn't redeployed.
+If it says the database isn't set up yet, step 6 hasn't been run in this Supabase project.
+
+## Who can do what (enforced in the database)
+
+| | Signed out | Signed in, not approved | Approved member | Admin |
+| --- | --- | --- | --- | --- |
+| Ask to join | | yes | | |
+| See own request | | yes | yes | yes |
+| See all requests and people | | | | yes |
+| Approve or decline | | | | yes |
+| Add trips and learning paths | | | | yes |
+| Assign people | | | | yes |
+| See trips and paths | | | only their own | all |
+
+A declined request removes that person's assignments. They can ask again later.
 
 ## Running locally
 
