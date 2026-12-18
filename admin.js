@@ -12,7 +12,7 @@ const TABS = [
   { id: 'paths', label: 'Learning paths' },
 ];
 
-export async function renderAdmin(view, supabase) {
+export async function renderAdmin(view, supabase, me, isCurrent = () => true) {
   let tab = null;
   let data = null;
 
@@ -44,6 +44,7 @@ export async function renderAdmin(view, supabase) {
 
   async function refresh() {
     await load();
+    if (!isCurrent()) return; // someone else signed in meanwhile
     draw();
   }
 

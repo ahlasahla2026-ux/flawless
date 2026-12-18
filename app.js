@@ -47,10 +47,19 @@ if (!config) {
   const redirectTo = window.location.origin + '/';
   let currentUserId = null;
 
+  // Each draw gets a number. A slower, older draw (say, for the account that
+  // was signed in a moment ago) must never paint over the current one.
+  let drawSeq = 0;
+
   // Pick the screen: admin dashboard, member home, or the join request screen.
   async function showApp() {
+    const seq = ++drawSeq;
+    const isCurrent = () => seq === drawSeq;
     const view = $('view');
+    const { data: sessionData } = await supabase.auth.getSession();
+    const signedInEmail = sessionData.session?.user?.email?.toLowerCase();
     const { data: me, error } = await supabase.rpc('whoami');
+    if (!isCurrent()) return;
     if (error) {
       view.replaceChildren(
         el('section', { class: 'panel narrow' },
@@ -62,8 +71,18 @@ if (!config) {
           el('button', { type: 'button', class: 'secondary', onclick: showApp }, 'Try again')));
       return;
     }
-    if (me.is_admin) return renderAdmin(view, supabase, me);
-    if (me.status === 'approved') return renderMemberHome(view, supabase, me);
+    // The database answers for the account whose token it got. If that isn't
+    // the account shown on the page, don't draw anything for it.
+    if (!signedInEmail || me.email !== signedInEmail) {
+      view.replaceChildren(
+        el('section', { class: 'panel narrow' },
+          el('h2', {}, 'Please sign in again'),
+          el('p', { class: 'muted' }, 'Your sign-in changed while the page was loading.'),
+          el('button', { type: 'button', class: 'secondary', onclick: () => supabase.auth.signOut() }, 'Sign out')));
+      return;
+    }
+    if (me.is_admin) return renderAdmin(view, supabase, me, isCurrent);
+    if (me.status === 'approved') return renderMemberHome(view, supabase, isCurrent);
     if (me.status === 'pending') return renderPending(view, supabase, me, showApp);
     return renderJoin(view, supabase, me, showApp); // 'none' or 'declined'
   }
@@ -74,7 +93,8 @@ if (!config) {
     $('signed-out').hidden = !!user;
     if (!user) {
       currentUserId = null;
-      $('view').replaceChildren(el('p', { class: 'muted center' }, 'Loading…'));
+      drawSeq++; // drop any draw still on its way
+      $('view').replaceChildren(el('p', { class: 'muted center' }, 'Loading\u2026'));
       return;
     }
     $('user-name').textContent =
@@ -82,6 +102,7 @@ if (!config) {
     // Token refreshes fire auth events too; only redraw when the person changes.
     if (user.id !== currentUserId) {
       currentUserId = user.id;
+      $('view').replaceChildren(el('p', { class: 'muted center' }, 'Loading\u2026'));
       showApp();
     }
   }
