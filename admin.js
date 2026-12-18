@@ -5,6 +5,7 @@ import {
   el, run, toast, avatar, displayName, fmtTime, tripDates, pathLabel, openSheet,
 } from './ui.js';
 import { openPath } from './learn.js';
+import { openTestSettings } from './testplan.js';
 
 const TABS = [
   { id: 'requests', label: 'Requests' },
@@ -243,7 +244,7 @@ export async function renderAdmin(view, supabase, me, isCurrent = () => true) {
           pathLabel(p), isOnPath(p.id, m.user_id),
           'learning_path_members', { path_id: p.id, user_id: m.user_id })))
         : el('p', { class: 'empty' }, 'No learning paths yet. Add one in the Learning paths tab.'),
-      remove ? el('div', { style: 'margin-top:22px' }, remove) : null);
+      remove ? el('div', { style: 'margin-top:22px' }, remove) : '');
   }
 
   function drawPeople() {
@@ -274,19 +275,24 @@ export async function renderAdmin(view, supabase, me, isCurrent = () => true) {
 
   // ---- Trips and learning paths -------------------------------------------
 
-  function openPeoplePicker(title, isOn, table, rowFor, onOpenPath) {
+  function openPeoplePicker(title, isOn, table, rowFor, onOpenPath, onTest) {
     let leaving = false; // opening the path replaces the dashboard, so don't redraw it on close
     const { body, close } = openSheet(title, () => { if (!leaving) refresh(); });
-    body.append(
+    // el() leaves out null children; body.append() would show them as the text "null".
+    body.append(el('div', {},
       onOpenPath
         ? el('button', { type: 'button', class: 'secondary', style: 'margin:10px 0 4px',
           onclick: () => { leaving = true; close(); onOpenPath(); } }, 'Open this path and practise')
+        : null,
+      onTest
+        ? el('button', { type: 'button', class: 'secondary', style: 'margin:4px 0',
+          onclick: () => { leaving = true; close(); onTest(); } }, '\uD83D\uDCC5 Test date and plan')
         : null,
       el('p', { class: 'muted' }, 'Who is on it?'),
       data.approved.length
         ? el('div', {}, data.approved.map((m) => assignCheck(
           displayName(m), isOn(m.user_id), table, rowFor(m.user_id))))
-        : el('p', { class: 'empty' }, 'No approved people yet.'));
+        : el('p', { class: 'empty' }, 'No approved people yet.')));
   }
 
   function namesOn(isOn) {
@@ -367,7 +373,8 @@ export async function renderAdmin(view, supabase, me, isCurrent = () => true) {
           ? el('ul', { class: 'list' }, data.paths.map((p) => tapItem(
             () => openPeoplePicker(pathLabel(p), (uid) => isOnPath(p.id, uid), 'learning_path_members',
               (uid) => ({ path_id: p.id, user_id: uid }),
-              p.bank ? () => openPath(view, supabase, p.id, () => renderAdmin(view, supabase, me, isCurrent)) : null),
+              p.bank ? () => openPath(view, supabase, p.id, () => renderAdmin(view, supabase, me, isCurrent)) : null,
+              p.bank ? () => openTestSettings(supabase, p.id, refresh) : null),
             el('div', { class: 'title' }, pathLabel(p)),
             p.bank ? el('div', { class: 'sub' }, '\uD83D\uDC51 Practice path (lessons, skills and review)') : null,
             el('div', { class: 'sub' }, namesOn((uid) => isOnPath(p.id, uid))))))

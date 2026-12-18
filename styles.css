@@ -171,3 +171,45 @@ dialog.sheet::backdrop { background: rgba(0,0,0,.45); }
 .mx-plot circle { fill: var(--accent); }
 .mx-plot text { font: 11px system-ui, sans-serif; fill: var(--muted); }
 .book-ref { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
+
+/* The test plan (testplan.js) */
+.learn .testcard h2 { margin-bottom: 2px; }
+.learn .readiness { display: flex; align-items: center; gap: 14px; margin: 12px 0; }
+.learn .rnum { flex: 0 0 64px; height: 64px; border-radius: 50%; display: grid; place-items: center;
+               font-size: 1.6rem; font-weight: 800; background: var(--accent-soft); color: var(--accent); }
+.learn .rbody { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.learn .rlabel { font-weight: 700; }
+.learn .bar { height: 8px; border-radius: 999px; background: var(--line); overflow: hidden; margin: 6px 0; }
+.learn .bar i { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
+.learn .today { display: grid; gap: 8px; padding: 12px 14px; margin: 10px 0; border-radius: 12px; background: var(--accent-soft); }
+.learn .today.done { color: var(--ok); font-weight: 600; }
+.learn .okchip { align-self: center; text-align: center; color: var(--ok); font-weight: 700; }
+.learn .tbtns { margin-top: 10px; }
+.learn .tbtns small { font-weight: 700; color: var(--ok); }
+.learn .linkish { margin-top: 10px; width: 100%; }
+.learn ol.plan { list-style: none; margin: 10px 0 0; padding: 0; }
+.learn .prow { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
+.learn .prow:first-child { border-top: 0; }
+.learn .prow .pmark { flex: 0 0 22px; text-align: center; font-weight: 700; color: var(--muted); }
+.learn .prow.done .pmark { color: var(--ok); }
+.learn .prow.today { background: var(--accent-soft); border-radius: 10px; padding-inline: 8px; }
+.learn .prow .pbody { flex: 1; min-width: 0; }
+.learn .prow button { width: auto; flex: 0 0 auto; }
+.learn .ppast summary { cursor: pointer; margin-top: 10px; color: var(--muted); }
+.learn .qnav { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
+.learn .qpill { width: 34px; min-height: 34px; padding: 0; border-radius: 50%; background: var(--card); color: var(--fg);
+                border: 1.5px solid var(--line); font-weight: 600; }
+.learn .qpill.answered { background: var(--accent-soft); border-color: var(--accent); }
+.learn .qpill.at { outline: 2px solid var(--accent); outline-offset: 1px; }
+.learn button.choice.picked { border-color: var(--accent); background: var(--accent-soft); font-weight: 700; }
+.learn .question .row { margin-top: 12px; }
+.learn .submit { margin-top: 12px; }
+.learn .clock { font-weight: 700; font-variant-numeric: tabular-nums; }
+.learn .clock.low { color: var(--bad); }
+.learn .grade { font-size: 2.6rem; font-weight: 800; margin: 6px 0; }
+.learn .verdict { font-weight: 700; }
+.learn label.photo { display: block; text-align: center; padding: 14px; border: 1.5px dashed var(--accent); border-radius: 12px;
+                     color: var(--accent); font-weight: 700; cursor: pointer; margin-bottom: 10px; }
+.learn label.photo input { display: none; }
+.learn img.preview { display: block; max-width: 100%; max-height: 320px; margin: 0 auto 10px; border-radius: 10px; }
+.learn details summary { cursor: pointer; font-weight: 600; margin-top: 8px; }

@@ -7,32 +7,8 @@
 // The bank is in Hebrew, so these screens are right to left.
 import { el, run, toast, pathLabel } from './ui.js';
 import { fmt } from './math.js';
-import { figures } from './figures.js';
-
-// Bank text is plain text with $…$ for math; fmt() escapes it first, then marks the math.
-function rich(tag, cls, text) {
-  const node = el(tag, { class: cls });
-  node.innerHTML = fmt(text);
-  return node;
-}
-function drawing(question) {
-  const node = el('div', { class: 'figures' });
-  node.innerHTML = figures(question);
-  return node;
-}
-
-// The bank lists the right choice first, so the order on screen is shuffled.
-function shuffled(items) {
-  const out = [...items];
-  for (let i = out.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [out[i], out[j]] = [out[j], out[i]];
-  }
-  return out;
-}
-
-// Like replaceChildren, but leaves out null (replaceChildren would show it as the text "null").
-const fill = (node, ...children) => node.replaceChildren(...children.filter((c) => c !== null && c !== undefined));
+import { rich, drawing, shuffled, fill } from './learn-ui.js';
+import { testScreens } from './testplan.js';
 
 const STATE_ICON = { mastered: '\uD83D\uDC51', learning: '\u25D0', not_started: '\u25CB' };
 
@@ -63,8 +39,17 @@ export function openPath(view, supabase, pathId, onBack) {
   // ---- The map ---------------------------------------------------------------
 
   async function drawMap() {
-    const map = await load('learn_map');
-    if (!map) return;
+    const seq = ++drawSeq;
+    show(el('p', { class: 'muted center' }, 'טוען…'));
+    // The test card is extra: if it can't load, the map still shows.
+    const [mapRes, cardRes] = await Promise.all([call('learn_map'), call('learn_test_card')]);
+    if (seq !== drawSeq) return;
+    const map = mapRes.data;
+    if (!map) {
+      toast(mapRes.error?.message || 'Something went wrong', true);
+      show(backButton('חזרה לדף הבית', onBack), el('p', { class: 'empty' }, 'לא הצלחנו לטעון את מסלול הלמידה.'));
+      return;
+    }
     const nextId = map.next?.id;
     const lessons = map.lessons.map((lesson) => {
       const hasNext = lesson.skills.some((s) => s.id === nextId);
@@ -95,6 +80,7 @@ export function openPath(view, supabase, pathId, onBack) {
           map.review_count
             ? el('button', { type: 'button', class: 'secondary', onclick: drawReview }, `חזרה על טעויות (${map.review_count})`)
             : null)),
+      cardRes.data ? tests.card(cardRes.data) : null,
       ...lessons);
   }
 
@@ -269,5 +255,7 @@ export function openPath(view, supabase, pathId, onBack) {
     drawCard();
   }
 
+  const tests = testScreens({ view, call, show, load, backButton, bump: () => ++drawSeq, current: () => drawSeq,
+                               drawMap, drawSkill, mistakeBox, supabase });
   drawMap();
 }
