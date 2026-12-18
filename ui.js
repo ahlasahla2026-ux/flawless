@@ -79,12 +79,12 @@ export function tripDates(t) {
 export const pathLabel = (p) => (p.title ? `${p.subject}: ${p.title}` : p.subject);
 
 // A bottom sheet (a <dialog>) with a title and a body. Returns { body, close }.
-export function openSheet(title, onClose) {
+export function openSheet(title, onClose, closeLabel = 'Done') {
   const body = el('div', { class: 'sheet-body' });
   const dialog = el('dialog', { class: 'sheet' },
     el('div', { class: 'sheet-head' },
       el('h2', {}, title),
-      el('button', { type: 'button', class: 'secondary small', onclick: () => dialog.close() }, 'Done')),
+      el('button', { type: 'button', class: 'secondary small', onclick: () => dialog.close() }, closeLabel)),
     body);
   dialog.addEventListener('close', () => { dialog.remove(); onClose?.(); });
   dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });

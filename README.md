@@ -8,7 +8,7 @@ This version is a static page with sign-in through [Supabase Auth](https://supab
 After signing in:
 
 - **The admin** (`ahlasahla2026@gmail.com`) gets a dashboard that works on a phone, with four tabs:
-  **Requests** (approve or decline people who asked to join), **People** (tap someone to tick their
+  **Requests** (approve people who asked to join, picking their trips and learning paths as you approve, or decline them), **People** (tap someone to tick their
   trips and learning paths), **Trips** and **Learning paths** (add new ones, tap one to choose who's on it).
 - **Everyone else** first sees a **Join flawless** screen. Their request shows up in the admin's
   Requests tab. Once approved, they see the trips and learning paths they're assigned to, and nothing else.
