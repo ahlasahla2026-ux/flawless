@@ -6,7 +6,7 @@
 //   2. takes the work for checking (public.learn_written_claim: the question and its reference answer,
 //      which never go to the browser; at most 3 checks a question);
 //   3. asks Claude to check the answer against the question and the reference answer (mathly's rubric for
-//      Math, a history teacher's for a bank whose subject is history);
+//      Math, a history teacher's for a bank whose subject is history, a literature teacher's for literature);
 //   4. stores the grade, feedback and a worked solution (public.learn_written_store) and returns them;
 //      for History also a review: the question's tasks ticked one by one, and one or two improvements.
 //
@@ -15,7 +15,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import Anthropic from "npm:@anthropic-ai/sdk";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { CHECK_PROMPT, CHECK_SCHEMA, HISTORY_COACH_PROMPT, HISTORY_PROMPT, HISTORY_SCHEMA, validateCheck, validateHistory } from "./check.ts";
+import { CHECK_PROMPT, CHECK_SCHEMA, HISTORY_COACH_PROMPT, HISTORY_PROMPT, HISTORY_SCHEMA, LITERATURE_PROMPT, validateCheck, validateHistory } from "./check.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -68,7 +68,9 @@ Deno.serve(async (req: Request) => {
   const material = claim.data as { question: string; answer: string; steps: unknown; figure: string | null; is_proof: boolean;
                                    subject?: string; kind?: string | null; source?: string | null; source_note?: string | null;
                                    coach?: { tasks?: { v: string; t: string; quote?: boolean; know?: boolean }[] } | null };
-  const history = material.subject === "history";
+  // Literature is checked like History (same fields, tasks and review), with a literature teacher's rubric.
+  const literature = material.subject === "literature";
+  const history = material.subject === "history" || literature;
   const tasks = history ? (material.coach?.tasks ?? []).map(({ v, t, quote, know }) => ({ v, t, quote: !!quote, know: !!know })) : [];
 
   const release = () => supabase.rpc("learn_written_store", { p_user: userId, p_id: id, p_result: null });
@@ -77,7 +79,7 @@ Deno.serve(async (req: Request) => {
   const request = {
     model,
     max_tokens: 8000,
-    system: history ? HISTORY_PROMPT + HISTORY_COACH_PROMPT : CHECK_PROMPT,
+    system: history ? (literature ? LITERATURE_PROMPT : HISTORY_PROMPT) + HISTORY_COACH_PROMPT : CHECK_PROMPT,
     output_config: { effort: "medium", format: { type: "json_schema", schema: history ? HISTORY_SCHEMA : CHECK_SCHEMA } },
     messages: [{
       role: "user",

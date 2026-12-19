@@ -31,6 +31,7 @@ function readinessBar(r) {
 // Command verbs and source phrases in a History question, longest first so "הביאו שתי דוגמאות" wins.
 const VERB_TIP = [
   ['על פי המקור', 'היעזרו בקטע: צטטו או הפנו למשפט מדויק ממנו.'],
+  ['על פי הקטע', 'היעזרו בקטע: צטטו או הפנו למשפט מדויק ממנו.'],
   ['על פי הנתונים', 'קחו מספרים ושנים מהנתונים, וכתבו אותם בתשובה.'],
   ['על פי מה שלמדתם', 'הוסיפו עובדה מהספר שאינה כתובה בקטע.'],
   ['על פי ידיעותיכם', 'הוסיפו עובדה מהספר שאינה כתובה בקטע.'],
@@ -39,6 +40,8 @@ const VERB_TIP = [
   ['הביאו', 'כמה שנדרש, ולכל אחד פרט מוחשי.'],
   ['הסבירו', 'סיבה ותוצאה או קשר: מה קרה, ולמה. מילים שעוזרות: "משום ש...", "ולכן...".'],
   ['תארו', 'פרטים: מי, מה, מתי ואיפה, בסדר ברור.'],
+  ['אפיינו', 'שם התכונה במילה או שתיים, ואז דוגמה מהמחזה (מה הדמות אמרה או עשתה) שמראה אותה.'],
+  ['הדגימו', 'דוגמה מוחשית מהיצירה (מי אמר או עשה מה), ומשפט שקושר אותה לשאלה.'],
   ['ציינו', 'לכתוב בקצרה ובדיוק, בלי להרחיב.'],
   ['נמקו', 'לתת סיבה, ולבסס אותה בעובדה או בציטוט.'],
   ['השוו', 'מה דומה ומה שונה, לפי אותו קנה מידה.'],
@@ -77,11 +80,11 @@ function insertAt(area, text) {
 }
 
 // The answer's outline: a part per task, each opening with its sentence.
-function outline(tasks) {
+function outline(tasks, know = 'ידע מהספר') {
   return tasks.map((t, i) => [
     `${i + 1}. ${t.lead}`,
     t.quote && !t.lead.includes('"') ? '   (ציטוט מהמקור: "...")' : null,
-    t.know ? '   (ידע מהספר: ...)' : null,
+    t.know ? `   (${know}: ...)` : null,
   ].filter(Boolean).join('\n')).join('\n\n');
 }
 
@@ -415,7 +418,10 @@ export function testScreens(ctx) {
 
   function drawWritten(work, back = { label: 'לתוכנית', go: drawPlan }) {
     const seq = ctx.current();
-    const history = work.subject === 'history';
+    // Literature is checked and coached like History (typed answers, tasks, a review); 'history' means either.
+    const literature = work.subject === 'literature';
+    const history = work.subject === 'history' || literature;
+    const know = literature ? 'ידע מהמחזה' : 'ידע מהספר';
     const checked = work.state === 'checked';
     const status = el('p', { class: 'msg', role: 'status' });
     const preview = el('img', { class: 'preview', alt: 'הצילום שלכם', hidden: true });
@@ -484,7 +490,7 @@ export function testScreens(ctx) {
       ? el('ol', { class: 'tasks' }, tasks.map((t) => el('li', {},
         el('div', {}, el('b', { class: 'verb' }, t.v), ' ', t.t,
           t.quote ? el('span', { class: 'tag' }, '\uD83D\uDCDC ציטוט מהמקור') : null,
-          t.know ? el('span', { class: 'tag' }, '\uD83D\uDCD8 ידע מהספר') : null),
+          t.know ? el('span', { class: 'tag' }, `\uD83D\uDCD8 ${know}`) : null),
         el('div', { class: 'lead' },
           el('span', { class: 'muted small' }, 'פתיחה מוצעת: '), el('span', {}, t.lead),
           coaching ? el('button', { type: 'button', class: 'link small', onclick: () => insertAt(typed, t.lead) }, 'להתחיל כך') : null))))
@@ -510,7 +516,7 @@ export function testScreens(ctx) {
     });
     const outlineButton = el('button', { type: 'button', class: 'secondary' }, '\uD83E\uDDF1 שלד לתשובה');
     outlineButton.addEventListener('click', () => {
-      insertAt(typed, outline(tasks));
+      insertAt(typed, outline(tasks, know));
       typed.setSelectionRange(0, 0);
       typed.scrollIntoView({ block: 'center' });
     });
@@ -609,7 +615,9 @@ export function testScreens(ctx) {
         ? el('section', { class: 'panel' },
           el('h3', {}, checked ? 'לשפר ולהגיש שוב' : (history ? 'לענות ולשלוח' : 'לפתור ולשלוח')),
           el('p', { class: 'muted small' },
-            history
+            literature
+              ? 'כתבו תשובה מלאה, כמו בבוחן: טענה, דוגמה מהמחזה (מי אמר או עשה מה) והסבר, ומושג ספרותי כשמתאים. בשאלה על קטע, היעזרו בקטע.'
+              : history
               ? 'כתבו תשובה מלאה, כמו בבחינה: עובדות (שמות, תאריכים, מושגים) והסבר. בשאלת מקור, היעזרו בקטע.'
               : work.is_proof
                 ? 'כתבו את ההוכחה על דף בטבלה של טענה ונימוק, צלמו אותה ושלחו לבדיקה.'

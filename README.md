@@ -48,6 +48,13 @@ After signing in:
   (sees how the students on that path are doing: their School dashboard, on the home screen, not their own practice).
   A trip has participant and a tournament follower for now; a new role is one more entry in `activity_roles()`
   ([`0020_activity_roles.sql`](supabase/migrations/0020_activity_roles.sql)) and in `activities.js`.
+- **Literature: Antigone, scenes 2–3** is a third learning path, for the quiz on 22.12.2026. 3 lessons (terms
+  of tragedy, scene 2, scene 3), 12 topics with study notes (summary, terms, characters, key lines in free
+  translation), 94 quick questions (including who-said-what and order of events) and 18 written questions with
+  the same coach as History, checked by AI with a literature teacher's rubric. It follows the division of a study
+  summary (prologue, then scenes); lines are paraphrases, not quotes from the class's translation. The plan:
+  terms on Saturday 19.12 (one round), scene 2 on Sunday, scene 3 on Monday; the practice-test buttons are there
+  any day.
 - **Everyone else** first sees a **Join flawless** screen. Their request shows up in the admin's
   Requests tab. Once approved, they see the activities they're on, and nothing else.
 
@@ -193,6 +200,9 @@ Then redeploy (Deployments > ... > Redeploy) so the function picks them up.
    [`0016_history_coach_data.sql`](supabase/migrations/0016_history_coach_data.sql) (the answer coach, made by
    `supabase/tools/history_coach_sql.py` from `supabase/content/history_coach.json`).
    Then [`0020_activity_roles.sql`](supabase/migrations/0020_activity_roles.sql) (a role for each person on an activity).
+   For the Literature path: [`0021_literature_antigone.sql`](supabase/migrations/0021_literature_antigone.sql)
+   (made by `supabase/tools/literature_bank_sql.py` from `supabase/content/literature_antigone.json`; needs
+   0013 and 0015, adds no tables), and deploy `check-written` again for the literature rubric.
 7. Optional check: **Table Editor** now lists `flawless_admins`, `members`, `activities`, `activity_members`,
    `trip_details`, `trip_plan` and `learning_path_details`, each marked as protected by RLS.
 

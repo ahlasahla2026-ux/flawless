@@ -124,7 +124,8 @@ export function openPath(view, supabase, pathId, onBack, start = null) {
     drawQuestion(data.skill, data.question, data.round, data.run, data.state);
   }
 
-  // A topic's study notes: the summary, then key terms, dates and people.
+  // A topic's study notes: the summary, then key terms, dates and people (History), or characters and
+// key lines (Literature, the lines in free translation).
   function notesBox(notes, open) {
     const part = (title, rows) => (rows?.length
       ? el('div', { class: 'npart' }, el('h4', {}, title), el('ul', { class: 'nlist' }, rows))
@@ -134,7 +135,9 @@ export function openPath(view, supabase, pathId, onBack, start = null) {
       el('ul', { class: 'nsum' }, (notes.summary || []).map((p) => rich('li', '', p))),
       part('מושגים', (notes.terms || []).map((t) => el('li', {}, el('b', {}, t.term), ` \u2013 ${t.meaning}`))),
       part('תאריכים', (notes.dates || []).map((d) => el('li', {}, el('b', { dir: 'ltr' }, d.date), ` \u2013 ${d.event}`))),
-      part('אישים', (notes.people || []).map((p) => el('li', {}, el('b', {}, p.name), ` \u2013 ${p.role}`))));
+      part('אישים', (notes.people || []).map((p) => el('li', {}, el('b', {}, p.name), ` \u2013 ${p.role}`))),
+      part('דמויות', (notes.characters || []).map((c) => el('li', {}, el('b', {}, c.name), ` \u2013 ${c.role}`))),
+      part('משפטים חשובים', (notes.lines || []).map((l) => el('li', {}, el('b', {}, l.who), `: \u201C${l.text}\u201D`))));
   }
 
   function skillHeader(skill, state, run, openNotes = false) {
