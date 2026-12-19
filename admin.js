@@ -1,17 +1,15 @@
-// The admin dashboard: join requests, people, trips and learning paths.
+// The admin dashboard: join requests, people and activities.
 // The database refuses every change here unless the signed-in user is an
 // admin (row level security), so this page can't grant rights by itself.
 import {
-  el, run, toast, avatar, displayName, fmtTime, tripDates, pathLabel, openSheet,
+  el, run, toast, avatar, displayName, fmtTime, openSheet, tapRow,
 } from './ui.js';
-import { openPath } from './learn.js';
-import { openTestSettings } from './testplan.js';
+import { TYPES, typeOf, loadActivities, activityBody, activityLabel } from './activities.js';
 
 const TABS = [
   { id: 'requests', label: 'Requests' },
   { id: 'people', label: 'People' },
-  { id: 'trips', label: 'Trips' },
-  { id: 'paths', label: 'Learning paths' },
+  { id: 'activities', label: 'Activities' },
 ];
 
 export async function renderAdmin(view, supabase, me, isCurrent = () => true) {
@@ -19,22 +17,17 @@ export async function renderAdmin(view, supabase, me, isCurrent = () => true) {
   let data = null;
 
   async function load() {
-    const [members, trips, paths, tripMembers, pathMembers] = await Promise.all([
+    const [members, activities, onActivity] = await Promise.all([
       run(supabase.from('members')
         .select('user_id, email, full_name, avatar_url, message, status, requested_at, decided_at')
         .order('requested_at', { ascending: false })),
-      run(supabase.from('trips').select('id, name, starts_on, ends_on, created_at')
-        .order('starts_on', { ascending: true, nullsFirst: false })),
-      run(supabase.from('learning_paths').select('id, subject, title, bank, created_at').order('subject')),
-      run(supabase.from('trip_members').select('trip_id, user_id')),
-      run(supabase.from('learning_path_members').select('path_id, user_id')),
+      loadActivities(supabase),
+      run(supabase.from('activity_members').select('activity_id, user_id')),
     ]);
     data = {
       members: members || [],
-      trips: trips || [],
-      paths: paths || [],
-      tripMembers: tripMembers || [],
-      pathMembers: pathMembers || [],
+      activities: activities || [],
+      onActivity: Array.isArray(onActivity) ? onActivity : [],
     };
     data.approved = data.members
       .filter((m) => m.status === 'approved')
@@ -61,8 +54,7 @@ export async function renderAdmin(view, supabase, me, isCurrent = () => true) {
     const body = {
       requests: drawRequests,
       people: drawPeople,
-      trips: drawTrips,
-      paths: drawPaths,
+      activities: drawActivities,
     }[tab]();
 
     view.replaceChildren(tabs, body);
@@ -79,27 +71,27 @@ export async function renderAdmin(view, supabase, me, isCurrent = () => true) {
     else buttons.forEach((b) => { b.disabled = false; });
   }
 
-  // Approving opens a sheet where you pick the person's trips and learning
-  // paths (one or more). Approve first, then add the picks: the database only
-  // lets approved members be assigned.
+  // Approving opens a sheet where you pick the person's activities (one or
+  // more). Approve first, then add the picks: the database only lets approved
+  // members be assigned.
   function openApprove(m) {
     const { body, close } = openSheet(`Approve ${displayName(m)}`, null, 'Cancel');
-    const picked = { trips: new Set(), paths: new Set() };
+    const picked = new Set();
     const confirm = el('button', { type: 'button', class: 'ok', disabled: true }, 'Approve');
     const hint = el('p', { class: 'muted center', style: 'margin:8px 0 0;font-size:.88rem' },
-      'Pick at least one trip or learning path.');
+      'Pick at least one activity.');
 
     const update = () => {
-      const n = picked.trips.size + picked.paths.size;
+      const n = picked.size;
       confirm.disabled = n === 0;
       confirm.textContent = n === 0 ? 'Approve' : `Approve and add to ${n}`;
       hint.hidden = n > 0;
     };
 
-    const pick = (label, set, id) => {
+    const pick = (label, id) => {
       const box = el('input', { type: 'checkbox' });
       box.addEventListener('change', () => {
-        if (box.checked) set.add(id); else set.delete(id);
+        if (box.checked) picked.add(id); else picked.delete(id);
         update();
       });
       return el('label', { class: 'check' }, box, el('span', {}, label));
@@ -112,17 +104,9 @@ export async function renderAdmin(view, supabase, me, isCurrent = () => true) {
         supabase.rpc('decide_join_request', { p_user_id: m.user_id, p_approve: true }));
       if (!approved) { update(); return; }
 
-      const results = await Promise.all([
-        picked.trips.size
-          ? supabase.from('trip_members').insert(
-            [...picked.trips].map((trip_id) => ({ trip_id, user_id: m.user_id })))
-          : { error: null },
-        picked.paths.size
-          ? supabase.from('learning_path_members').insert(
-            [...picked.paths].map((path_id) => ({ path_id, user_id: m.user_id })))
-          : { error: null },
-      ]);
-      if (results.some((r) => r.error)) {
+      const { error } = await supabase.from('activity_members').insert(
+        [...picked].map((activity_id) => ({ activity_id, user_id: m.user_id })));
+      if (error) {
         toast(`${displayName(m)} is approved, but some picks weren\u2019t saved. Add them in People.`, true);
       } else {
         toast(`${displayName(m)} can now use flawless`);
@@ -131,20 +115,13 @@ export async function renderAdmin(view, supabase, me, isCurrent = () => true) {
       await refresh();
     });
 
-    const nothingYet = !data.trips.length && !data.paths.length;
+    const nothingYet = !data.activities.length;
     body.append(
-      el('p', { class: 'muted' }, 'Choose their trips and learning paths. You can pick more than one.'),
-      el('h3', {}, '\uD83E\uDDF3 Trips'),
-      data.trips.length
-        ? el('div', {}, data.trips.map((t) => pick(`${t.name} \u00b7 ${tripDates(t)}`, picked.trips, t.id)))
-        : el('p', { class: 'empty' }, 'No trips yet.'),
-      el('h3', {}, '\uD83D\uDCDA Learning paths'),
-      data.paths.length
-        ? el('div', {}, data.paths.map((p) => pick(pathLabel(p), picked.paths, p.id)))
-        : el('p', { class: 'empty' }, 'No learning paths yet.'),
+      el('p', { class: 'muted' }, 'Choose their activities. You can pick more than one.'),
       nothingYet
-        ? el('p', { class: 'msg' }, 'Add a trip or learning path first, in the Trips or Learning paths tab.')
-        : el('div', { class: 'sheet-foot' }, confirm, hint));
+        ? el('p', { class: 'msg' }, 'Add an activity first, in the Activities tab.')
+        : el('div', {}, data.activities.map((a) => pick(activityLabel(a), a.id)),
+          el('div', { class: 'sheet-foot' }, confirm, hint)));
     update();
   }
 
@@ -178,15 +155,15 @@ export async function renderAdmin(view, supabase, me, isCurrent = () => true) {
     return wrap;
   }
 
-  // ---- Assigning (shared by people, trips and paths) ---------------------
+  // ---- Assigning (shared by people and activities) ----------------------
 
-  const isOnTrip = (tripId, userId) =>
-    data.tripMembers.some((r) => r.trip_id === tripId && r.user_id === userId);
-  const isOnPath = (pathId, userId) =>
-    data.pathMembers.some((r) => r.path_id === pathId && r.user_id === userId);
+  const isOn = (activityId, userId) =>
+    data.onActivity.some((r) => r.activity_id === activityId && r.user_id === userId);
 
-  // A checkbox row that adds or removes one assignment right away.
-  function assignCheck(label, checked, table, row) {
+  // A checkbox row that adds or removes one person on one activity right away.
+  function assignCheck(label, checked, activityId, userId) {
+    const table = 'activity_members';
+    const row = { activity_id: activityId, user_id: userId };
     const box = el('input', { type: 'checkbox' });
     box.checked = checked;
     box.addEventListener('change', async () => {
@@ -200,7 +177,12 @@ export async function renderAdmin(view, supabase, me, isCurrent = () => true) {
       }
       const ok = await run(q);
       if (!ok) box.checked = !want;
-      else toast(want ? 'Assigned' : 'Removed');
+      else {
+        toast(want ? 'Added' : 'Removed');
+        data.onActivity = want
+          ? [...data.onActivity, row]
+          : data.onActivity.filter((r) => !(r.activity_id === activityId && r.user_id === userId));
+      }
       box.disabled = false;
     });
     return el('label', { class: 'check' }, box, el('span', {}, label));
@@ -210,7 +192,7 @@ export async function renderAdmin(view, supabase, me, isCurrent = () => true) {
 
   async function removePerson(m, button, close) {
     const name = displayName(m);
-    if (!window.confirm(`Remove ${name} from flawless?\n\nThey lose all their trips and learning paths. ` +
+    if (!window.confirm(`Remove ${name} from flawless?\n\nThey come off all their activities. ` +
       'If they sign in again, they can ask to join again.')) return;
     button.disabled = true;
     const { error } = await supabase.rpc('remove_member', { p_user_id: m.user_id });
@@ -231,30 +213,22 @@ export async function renderAdmin(view, supabase, me, isCurrent = () => true) {
     const remove = isMe ? null
       : el('button', { type: 'button', class: 'bad' }, 'Remove from flawless');
     remove?.addEventListener('click', () => removePerson(m, remove, close));
-    body.append(
-      el('h3', {}, '\uD83E\uDDF3 Trips'),
-      data.trips.length
-        ? el('div', {}, data.trips.map((t) => assignCheck(
-          `${t.name} · ${tripDates(t)}`, isOnTrip(t.id, m.user_id),
-          'trip_members', { trip_id: t.id, user_id: m.user_id })))
-        : el('p', { class: 'empty' }, 'No trips yet. Add one in the Trips tab.'),
-      el('h3', {}, '\uD83D\uDCDA Learning paths'),
-      data.paths.length
-        ? el('div', {}, data.paths.map((p) => assignCheck(
-          pathLabel(p), isOnPath(p.id, m.user_id),
-          'learning_path_members', { path_id: p.id, user_id: m.user_id })))
-        : el('p', { class: 'empty' }, 'No learning paths yet. Add one in the Learning paths tab.'),
-      remove ? el('div', { style: 'margin-top:22px' }, remove) : '');
+    body.append(el('div', {},
+      el('h3', {}, 'Activities'),
+      data.activities.length
+        ? el('div', {}, data.activities.map((a) => assignCheck(
+          activityLabel(a), isOn(a.id, m.user_id), a.id, m.user_id)))
+        : el('p', { class: 'empty' }, 'No activities yet. Add one in the Activities tab.'),
+      remove ? el('div', { style: 'margin-top:22px' }, remove) : null));
   }
 
   function drawPeople() {
     return el('section', { class: 'panel' },
       el('h2', {}, 'People'),
-      el('p', { class: 'muted', style: 'margin-top:-6px' }, 'Tap someone to choose their trips and learning paths.'),
+      el('p', { class: 'muted', style: 'margin-top:-6px' }, 'Tap someone to choose their activities.'),
       data.approved.length
         ? el('ul', { class: 'list' }, data.approved.map((m) => {
-          const trips = data.trips.filter((t) => isOnTrip(t.id, m.user_id));
-          const paths = data.paths.filter((p) => isOnPath(p.id, m.user_id));
+          const mine = data.activities.filter((a) => isOn(a.id, m.user_id));
           return el('li', {
             class: 'item tap', tabindex: '0', role: 'button',
             onclick: () => openPerson(m),
@@ -264,122 +238,111 @@ export async function renderAdmin(view, supabase, me, isCurrent = () => true) {
           el('div', { class: 'body' },
             el('div', { class: 'title' }, displayName(m)),
             m.full_name ? el('div', { class: 'sub' }, m.email) : null,
-            trips.length || paths.length
-              ? el('div', { class: 'chips' },
-                trips.map((t) => el('span', { class: 'chip' }, '\uD83E\uDDF3 ', t.name)),
-                paths.map((p) => el('span', { class: 'chip' }, '\uD83D\uDCDA ', pathLabel(p))))
-              : el('div', { class: 'sub' }, 'Nothing assigned yet')));
+            mine.length
+              ? el('div', { class: 'chips' }, mine.map((a) => el('span', { class: 'chip' }, activityLabel(a))))
+              : el('div', { class: 'sub' }, 'No activities yet')));
         }))
         : el('p', { class: 'empty' }, 'No approved people yet. Approve a request first.'));
   }
 
-  // ---- Trips and learning paths -------------------------------------------
+  // ---- Activities -----------------------------------------------------------
 
-  function openPeoplePicker(title, isOn, table, rowFor, onOpenPath, onTest) {
-    let leaving = false; // opening the path replaces the dashboard, so don't redraw it on close
-    const { body, close } = openSheet(title, () => { if (!leaving) refresh(); });
-    // el() leaves out null children; body.append() would show them as the text "null".
+  function namesOn(activityId) {
+    const names = data.approved.filter((m) => isOn(activityId, m.user_id)).map(displayName);
+    return names.length ? `\uD83D\uDC65 ${names.join(', ')}` : 'Nobody on it yet';
+  }
+
+  // One activity: open its own screen, its type's extras, and who is on it.
+  function openActivity(a) {
+    const t = typeOf(a);
+    let leaving = false; // opening the activity replaces the dashboard, so don't redraw it on close
+    const { body, close } = openSheet(`${t.icon} ${a.name}`, () => { if (!leaving) refresh(); });
+    const back = () => renderAdmin(view, supabase, me, isCurrent);
     body.append(el('div', {},
-      onOpenPath
-        ? el('button', { type: 'button', class: 'secondary', style: 'margin:10px 0 4px',
-          onclick: () => { leaving = true; close(); onOpenPath(); } }, 'Open this path and practise')
+      el('p', { class: 'muted', style: 'margin:8px 0 4px' }, `${t.label} \u00b7 ${t.describe(a)}`),
+      t.canOpen(a)
+        ? el('button', { type: 'button', class: 'secondary', style: 'margin:6px 0 4px',
+          onclick: () => { leaving = true; close(); t.open(view, supabase, a, { onBack: back, isAdmin: true }); } },
+        t.openLabel)
         : null,
-      onTest
-        ? el('button', { type: 'button', class: 'secondary', style: 'margin:4px 0',
-          onclick: () => { leaving = true; close(); onTest(); } }, '\uD83D\uDCC5 Test date and plan')
-        : null,
-      el('p', { class: 'muted' }, 'Who is on it?'),
+      t.adminExtras(a, supabase, refresh).map((x) => el('button', {
+        type: 'button', class: 'secondary', style: 'margin:4px 0',
+        onclick: () => { leaving = true; close(); x.onClick(); },
+      }, x.label)),
+      el('h3', {}, 'Who is on it?'),
       data.approved.length
-        ? el('div', {}, data.approved.map((m) => assignCheck(
-          displayName(m), isOn(m.user_id), table, rowFor(m.user_id))))
+        ? el('div', {}, data.approved.map((m) => assignCheck(displayName(m), isOn(a.id, m.user_id), a.id, m.user_id)))
         : el('p', { class: 'empty' }, 'No approved people yet.')));
   }
 
-  function namesOn(isOn) {
-    const names = data.approved.filter((m) => isOn(m.user_id)).map(displayName);
-    return names.length ? names.join(', ') : 'Nobody assigned yet';
-  }
+  // The "new activity" form: pick a type, then name, dates and the type's own fields.
+  function newActivityForm() {
+    let type = 'trip';
+    const typeButtons = Object.entries(TYPES).map(([id, t]) => el('button', {
+      type: 'button', role: 'radio', 'aria-checked': String(id === type),
+      onclick: () => { type = id; drawFields(); },
+    }, `${t.icon} ${t.label}`));
+    const name = el('input', { id: 'act-name', required: true, maxlength: '120' });
+    const start = el('input', { id: 'act-start', type: 'date' });
+    const end = el('input', { id: 'act-end', type: 'date' });
+    const extra = el('div', {});
+    const inputs = {};
+    const add = el('button', { type: 'submit' }, 'Add');
 
-  function tapItem(onOpen, ...content) {
-    return el('li', {
-      class: 'item tap', tabindex: '0', role: 'button', onclick: onOpen,
-      onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(); } },
-    }, el('div', { class: 'body' }, content));
-  }
+    function drawFields() {
+      const t = TYPES[type];
+      typeButtons.forEach((b, i) => b.setAttribute('aria-checked', String(Object.keys(TYPES)[i] === type)));
+      name.placeholder = t.namePlaceholder || '';
+      add.textContent = `Add ${t.label.toLowerCase()}`;
+      for (const k of Object.keys(inputs)) delete inputs[k];
+      extra.replaceChildren(...t.fields.flatMap((f) => {
+        const input = el('input', {
+          id: `act-${f.key}`, maxlength: String(f.maxlength || 200), placeholder: f.placeholder || '',
+          required: !!f.required,
+        });
+        inputs[f.key] = input;
+        return [el('label', { class: 'field', for: `act-${f.key}` }, f.label), input];
+      }));
+    }
 
-  function drawTrips() {
-    const name = el('input', { id: 'trip-name', required: true, maxlength: '120', placeholder: 'e.g. Eilat, spring break' });
-    const start = el('input', { id: 'trip-start', type: 'date' });
-    const end = el('input', { id: 'trip-end', type: 'date' });
-    const add = el('button', { type: 'submit' }, 'Add trip');
     const form = el('form', {
       onsubmit: async (e) => {
         e.preventDefault();
         if (start.value && end.value && end.value < start.value) {
-          toast('The trip ends before it starts', true);
+          toast('It ends before it starts', true);
           return;
         }
+        const details = Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, i.value.trim()]));
         add.disabled = true;
-        const ok = await run(supabase.from('trips').insert({
-          name: name.value.trim(), starts_on: start.value || null, ends_on: end.value || null,
-        }), 'Trip added');
+        const ok = await run(supabase.rpc('create_activity', {
+          p_type: type, p_name: name.value.trim(),
+          p_starts_on: start.value || null, p_ends_on: end.value || null, p_details: details,
+        }), `${TYPES[type].label} added`);
         add.disabled = false;
         if (ok) refresh();
       },
     },
-      el('label', { class: 'field', for: 'trip-name' }, 'Trip name'), name,
+      el('label', { class: 'field' }, 'Type'),
+      el('div', { class: 'segmented', role: 'radiogroup', 'aria-label': 'Type' }, typeButtons),
+      el('label', { class: 'field', for: 'act-name' }, 'Name'), name,
       el('div', { class: 'row' },
-        el('div', {}, el('label', { class: 'field', for: 'trip-start' }, 'Starts'), start),
-        el('div', {}, el('label', { class: 'field', for: 'trip-end' }, 'Ends'), end)),
+        el('div', {}, el('label', { class: 'field', for: 'act-start' }, 'Starts (optional)'), start),
+        el('div', {}, el('label', { class: 'field', for: 'act-end' }, 'Ends (optional)'), end)),
+      extra,
       add);
-
-    return el('div', {},
-      el('section', { class: 'panel' },
-        el('h2', {}, 'Trips'),
-        data.trips.length
-          ? el('ul', { class: 'list' }, data.trips.map((t) => tapItem(
-            () => openPeoplePicker(t.name, (uid) => isOnTrip(t.id, uid), 'trip_members',
-              (uid) => ({ trip_id: t.id, user_id: uid })),
-            el('div', { class: 'title' }, t.name),
-            el('div', { class: 'sub' }, tripDates(t)),
-            el('div', { class: 'sub' }, namesOn((uid) => isOnTrip(t.id, uid))))))
-          : el('p', { class: 'empty' }, 'No trips yet.')),
-      el('section', { class: 'panel' }, el('h2', {}, 'New trip'), form));
+    drawFields();
+    return form;
   }
 
-  function drawPaths() {
-    const subject = el('input', { id: 'path-subject', required: true, maxlength: '80', placeholder: 'e.g. Math, English, Piano' });
-    const title = el('input', { id: 'path-title', maxlength: '120', placeholder: 'Optional, e.g. Fractions' });
-    const add = el('button', { type: 'submit' }, 'Add learning path');
-    const form = el('form', {
-      onsubmit: async (e) => {
-        e.preventDefault();
-        add.disabled = true;
-        const ok = await run(supabase.from('learning_paths').insert({
-          subject: subject.value.trim(), title: title.value.trim() || null,
-        }), 'Learning path added');
-        add.disabled = false;
-        if (ok) refresh();
-      },
-    },
-      el('label', { class: 'field', for: 'path-subject' }, 'Subject'), subject,
-      el('label', { class: 'field', for: 'path-title' }, 'Title'), title,
-      add);
-
+  function drawActivities() {
     return el('div', {},
       el('section', { class: 'panel' },
-        el('h2', {}, 'Learning paths'),
-        data.paths.length
-          ? el('ul', { class: 'list' }, data.paths.map((p) => tapItem(
-            () => openPeoplePicker(pathLabel(p), (uid) => isOnPath(p.id, uid), 'learning_path_members',
-              (uid) => ({ path_id: p.id, user_id: uid }),
-              p.bank ? () => openPath(view, supabase, p.id, () => renderAdmin(view, supabase, me, isCurrent)) : null,
-              p.bank ? () => openTestSettings(supabase, p.id, refresh) : null),
-            el('div', { class: 'title' }, pathLabel(p)),
-            p.bank ? el('div', { class: 'sub' }, '\uD83D\uDC51 Practice path (lessons, skills and review)') : null,
-            el('div', { class: 'sub' }, namesOn((uid) => isOnPath(p.id, uid))))))
-          : el('p', { class: 'empty' }, 'No learning paths yet.')),
-      el('section', { class: 'panel' }, el('h2', {}, 'New learning path'), form));
+        el('h2', {}, 'Activities'),
+        data.activities.length
+          ? el('ul', { class: 'list' }, data.activities.map((a) => tapRow(() => openActivity(a), { class: 'activity' },
+            ...activityBody(a, el('div', { class: 'sub' }, namesOn(a.id))))))
+          : el('p', { class: 'empty' }, 'No activities yet.')),
+      el('section', { class: 'panel' }, el('h2', {}, 'New activity'), newActivityForm()));
   }
 
   view.replaceChildren(el('p', { class: 'muted center' }, 'Loading…'));

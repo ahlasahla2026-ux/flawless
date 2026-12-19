@@ -69,14 +69,34 @@ export function fmtDate(isoDate) {
 }
 export const fmtTime = (iso) => (iso ? timeFmt.format(new Date(iso)) : '');
 
-export function tripDates(t) {
-  if (t.starts_on && t.ends_on) return `${fmtDate(t.starts_on)} – ${fmtDate(t.ends_on)}`;
-  if (t.starts_on) return `From ${fmtDate(t.starts_on)}`;
-  if (t.ends_on) return `Until ${fmtDate(t.ends_on)}`;
+// An activity's dates, e.g. "1 Apr 2027 – 14 Apr 2027".
+export function activityDates(a) {
+  if (a.starts_on && a.ends_on) return `${fmtDate(a.starts_on)} – ${fmtDate(a.ends_on)}`;
+  if (a.starts_on) return `From ${fmtDate(a.starts_on)}`;
+  if (a.ends_on) return `Until ${fmtDate(a.ends_on)}`;
   return 'No dates yet';
 }
 
-export const pathLabel = (p) => (p.title ? `${p.subject}: ${p.title}` : p.subject);
+// Today's date as "YYYY-MM-DD" in the device's own time zone.
+export function todayIso() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+// Whole days from date a to date b ("YYYY-MM-DD"), counted in UTC so clock changes don't matter.
+export function daysBetween(a, b) {
+  const t = (iso) => { const [y, m, d] = iso.split('-').map(Number); return Date.UTC(y, m - 1, d); };
+  return Math.round((t(b) - t(a)) / 86400000);
+}
+
+// Tap and Enter/Space both open a list row.
+export function tapRow(onOpen, props, ...children) {
+  return el('li', {
+    ...props,
+    class: `item tap ${props?.class || ''}`.trim(), tabindex: '0', role: 'button', onclick: onOpen,
+    onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(); } },
+  }, ...children);
+}
 
 // A bottom sheet (a <dialog>) with a title and a body. Returns { body, close }.
 export function openSheet(title, onClose, closeLabel = 'Done') {

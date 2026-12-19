@@ -1,9 +1,9 @@
 // What a signed-in person who is not an admin sees:
 // - not a member yet: a screen to ask to join flawless
 // - request waiting: a "waiting for approval" screen
-// - approved: their own trips and learning paths
-import { el, run, toast, tripDates, pathLabel } from './ui.js';
-import { openPath } from './learn.js';
+// - approved: their own activities (trips, learning paths, ...)
+import { el, run, toast, tapRow } from './ui.js';
+import { loadActivities, activityBody, typeOf } from './activities.js';
 
 export function renderJoin(view, supabase, me, refresh) {
   const declined = me.status === 'declined';
@@ -33,7 +33,7 @@ export function renderJoin(view, supabase, me, refresh) {
         : me.firstName ? `Welcome to flawless, ${me.firstName}!` : 'Welcome to flawless!'),
       el('p', { class: 'muted' }, declined
         ? 'Your last request wasn\u2019t approved. You can ask again.'
-        : 'This is our private family app for trips and learning paths. An admin approves new people.'),
+        : 'This is our private family app for our activities, like trips and learning paths. An admin approves new people.'),
       form));
 }
 
@@ -49,39 +49,22 @@ export function renderPending(view, supabase, me, refresh) {
 export async function renderMemberHome(view, supabase, isCurrent = () => true) {
   view.replaceChildren(el('p', { class: 'muted center' }, 'Loading…'));
 
-  // Row level security returns only the trips and paths this person is assigned to.
-  const [trips, paths] = await Promise.all([
-    run(supabase.from('trips').select('id, name, starts_on, ends_on').order('starts_on', { ascending: true, nullsFirst: false })),
-    run(supabase.from('learning_paths').select('id, subject, title, bank').order('subject')),
-  ]);
+  // Row level security returns only the activities this person is on.
+  const activities = await loadActivities(supabase);
   if (!isCurrent()) return;
+  const back = () => renderMemberHome(view, supabase, isCurrent);
 
-  const list = (items, toRow, emptyText) =>
-    items && items.length
-      ? el('ul', { class: 'list' }, items.map(toRow))
-      : el('p', { class: 'empty' }, emptyText);
+  const row = (a) => {
+    const t = typeOf(a);
+    if (!t.canOpen(a)) return el('li', { class: 'item activity' }, ...activityBody(a));
+    return tapRow(() => t.open(view, supabase, a, { onBack: back, isAdmin: false }),
+      { class: 'activity' }, ...activityBody(a));
+  };
 
   view.replaceChildren(
     el('section', { class: 'panel' },
-      el('h2', {}, '\uD83E\uDDF3 Your trips'),
-      list(trips, (t) => el('li', { class: 'item' },
-        el('div', { class: 'body' }, el('div', { class: 'title' }, t.name), el('div', { class: 'sub' }, tripDates(t)))),
-        'No trips yet.')),
-    el('section', { class: 'panel' },
-      el('h2', {}, '\uD83D\uDCDA Your learning paths'),
-      list(paths, (p) => {
-        // A path with an exercise bank opens for practice (learn.js).
-        if (!p.bank) {
-          return el('li', { class: 'item' },
-            el('div', { class: 'body' }, el('div', { class: 'title' }, pathLabel(p))));
-        }
-        const open = () => openPath(view, supabase, p.id, () => renderMemberHome(view, supabase));
-        return el('li', {
-          class: 'item tap', tabindex: '0', role: 'button', onclick: open,
-          onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } },
-        }, el('div', { class: 'body' },
-          el('div', { class: 'title' }, pathLabel(p)),
-          el('div', { class: 'sub' }, 'Tap to practise')));
-      },
-        'No learning paths yet.')));
+      el('h2', {}, 'Your activities'),
+      activities && activities.length
+        ? el('ul', { class: 'list' }, activities.map(row))
+        : el('p', { class: 'empty' }, activities ? 'Nothing here yet. An admin adds you to activities.' : 'Your activities couldn’t be loaded.')));
 }

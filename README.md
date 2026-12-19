@@ -1,24 +1,34 @@
 # flawless
 
-A family app for planning family trips and keeping a learning path for each child.
+A family app for our activities. Everything in it is an **activity** with a type:
+
+- a **trip** (🧳): where to, a countdown, and a day-by-day plan with times and places;
+- a **learning path** (📚): a subject and, for the 9th-grade Math path, lessons, practice and a test plan.
+
+A new kind of activity later (say, a chore list) is one more type, not a new set of tables and menus.
 
 This version is a static page with sign-in through [Supabase Auth](https://supabase.com/docs/guides/auth):
 **Continue with Google**, or a sign-in link sent by email. There is still no build step.
 
 After signing in:
 
-- **The admin** (`ahlasahla2026@gmail.com`) gets a dashboard that works on a phone, with four tabs:
-  **Requests** (approve people who asked to join, picking their trips and learning paths as you approve, or decline them), **People** (tap someone to tick their
-  trips and learning paths), **Trips** and **Learning paths** (add new ones, tap one to choose who's on it).
+- **The admin** (`ahlasahla2026@gmail.com`) gets a dashboard that works on a phone, with three tabs:
+  **Requests** (approve people who asked to join, picking their activities as you approve, or decline them),
+  **People** (tap someone to tick their activities) and **Activities** (add one of any type; tap one to open it,
+  set a learning path's test, or choose who's on it). On a trip the admin adds and changes the plan.
 - **Everyone else** first sees a **Join flawless** screen. Their request shows up in the admin's
-  Requests tab. Once approved, they see the trips and learning paths they're assigned to, and nothing else.
+  Requests tab. Once approved, they see the activities they're on, and nothing else.
 
 ## How it fits together
 
 - `index.html` is the page and `styles.css` its look.
 - `app.js` does the sign-in with `supabase-js`, loaded from a CDN, then picks the screen:
-  `admin.js` (the dashboard) or `member.js` (join request, waiting, or your trips and paths).
+  `admin.js` (the dashboard) or `member.js` (join request, waiting, or your activities).
   `ui.js` has small shared helpers.
+- `activities.js` lists the activity types: each type's icon, its fields in the "new activity" form, its one-line
+  summary and the screen it opens. `trip.js` is the trip screen; `learn.js` is the learning path screen.
+- `supabase/migrations/0009_activities.sql` holds what all activities share (`activities`, `activity_members`)
+  and each type's own part (`trip_details`, `trip_plan`, `learning_path_details`).
 - `supabase/migrations/0001_members_trips_learning_paths.sql` creates the tables and the access rules.
   **Who may see or change what is enforced there, by Supabase row level security**, not by the page,
   because the anon key is public.
@@ -112,13 +122,7 @@ Then redeploy (Deployments > ... > Redeploy) so the function picks them up.
    which lets the admin remove people (People tab, tap someone, **Remove from flawless**).
 5. For learning paths you practise, run [`0004_learning_path_practice.sql`](supabase/migrations/0004_learning_path_practice.sql),
    then the question bank: `0005_math_bank_data_1.sql` and `0005_math_bank_data_2.sql`
-   (mathly's 9th-grade algebra bank, made by `supabase/tools/math_bank_sql.py`). Then add the path:
-
-   ```sql
-   insert into public.learning_paths (subject, title, bank) values ('Math', '9th grade', 'math_algebra9');
-   ```
-
-   (In the flawless project this is already done.)
+   (mathly's 9th-grade algebra bank, made by `supabase/tools/math_bank_sql.py`).
    For the test plan, run [`0006_test_plan.sql`](supabase/migrations/0006_test_plan.sql) and
    `0007_written_questions_data.sql`, and deploy `supabase/functions/check-written` (already done in the flawless project).
 
@@ -126,8 +130,18 @@ Then redeploy (Deployments > ... > Redeploy) so the function picks them up.
    `ANTHROPIC_API_KEY` with a key from the Claude Console (console.anthropic.com). Each check is billed to that key.
    Optional: `CHECK_MODEL` picks the model (by default `claude-sonnet-5-5`). Without the key, everything else works
    and the written question says the check isn't connected yet.
-6. Optional check: **Table Editor** now lists `flawless_admins`, `members`, `trips`, `trip_members`,
-   `learning_paths` and `learning_path_members`, each marked as protected by RLS.
+6. Run [`0008_phone_photo.sql`](supabase/migrations/0008_phone_photo.sql), then
+   [`0009_activities.sql`](supabase/migrations/0009_activities.sql), which turns trips and learning paths into
+   activities (keeping their ids, so the Math path keeps its test). To give a new learning path the Math bank:
+
+   ```sql
+   update public.learning_path_details set bank = 'math_algebra9'
+   where activity_id = (select id from public.activities where type = 'learning_path' and name = 'Math: 9th grade');
+   ```
+
+   (In the flawless project this is already done.)
+7. Optional check: **Table Editor** now lists `flawless_admins`, `members`, `activities`, `activity_members`,
+   `trip_details`, `trip_plan` and `learning_path_details`, each marked as protected by RLS.
 
 The file makes `ahlasahla2026@gmail.com` the admin. To add another admin later, run this in the SQL editor
 (use the email in lower case):
@@ -145,7 +159,7 @@ Open your site. You should see **Sign in**. Try **Continue with Google**, and tr
 
 - Signed in as `ahlasahla2026@gmail.com` you get the dashboard.
 - Signed in with any other account you get **Join flawless**. Send a request, then sign in as the admin:
-  it's in **Requests**. Approve it, add a trip in **Trips**, and tick that person in **People**.
+  it's in **Requests**. Approve it, add a trip in **Activities**, and tick that person in **People**.
   Signed back in as them, they now see that trip.
 
 If the page says sign-in isn't set up yet, the two Vercel variables are missing or the site wasn't redeployed.
@@ -159,14 +173,14 @@ If it says the database isn't set up yet, step 6 hasn't been run in this Supabas
 | See own request | | yes | yes | yes |
 | See all requests and people | | | | yes |
 | Approve or decline | | | | yes |
-| Add trips and learning paths | | | | yes |
+| Add and change activities (and a trip's plan) | | | | yes |
 | Assign people | | | | yes |
-| See trips and paths | | | only their own | all |
+| See activities | | | only their own | all |
 | Remove people (not admins) | | | | yes |
 | Practise a path, see own progress | | | on their own paths | all paths |
 | Set a path's test date and lessons | | | | yes |
 
-A declined request removes that person's assignments. They can ask again later.
+A declined request takes that person off all activities. They can ask again later.
 Removing someone deletes their membership and assignments but keeps their sign-in account, so if they sign in again they see **Join flawless** and can ask again.
 
 ## Running locally

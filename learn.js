@@ -5,7 +5,7 @@
 // Everything is checked in the database: the page never gets a question's
 // right answer, only "right" or "wrong" and, when wrong, the mistake and a tip.
 // The bank is in Hebrew, so these screens are right to left.
-import { el, run, toast, pathLabel } from './ui.js';
+import { el, run, toast } from './ui.js';
 import { fmt } from './math.js';
 import { rich, drawing, shuffled, fill } from './learn-ui.js';
 import { testScreens } from './testplan.js';
@@ -72,7 +72,7 @@ export function openPath(view, supabase, pathId, onBack) {
     show(
       backButton('חזרה לדף הבית', onBack),
       el('section', { class: 'panel' },
-        el('h2', {}, pathLabel(map.path)),
+        el('h2', {}, map.path.name),
         el('p', { class: 'crowns' }, `\uD83D\uDC51 ${map.crowns} כתרים מתוך ${map.skills}`),
         el('p', { class: 'muted small' }, 'כתר מקבלים על 3 תשובות נכונות ברצף במיומנות.'),
         el('div', { class: 'actions col' },
