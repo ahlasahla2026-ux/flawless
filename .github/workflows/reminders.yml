@@ -1,0 +1,34 @@
+# Sends the reminders the admin set in flawless (People > a person > Reminders).
+#
+# Every 5 minutes it calls the Supabase edge function send-reminders, which sends
+# whatever is due and not sent yet (supabase/functions/send-reminders). Calling it
+# more often or twice changes nothing, so no secret is needed.
+#
+# GitHub starts scheduled runs on a best-effort basis: a run can start a few
+# minutes late, and later still around the top of the hour, so the minutes below
+# avoid :00. A reminder can arrive up to about 10 minutes after its time. In a
+# public repository GitHub pauses scheduled workflows after 60 days without any
+# commit; Actions > Send reminders > Enable workflow turns it back on.
+name: Send reminders
+
+on:
+  schedule:
+    - cron: "2-59/5 * * * *"
+  workflow_dispatch: {}
+
+permissions: {}
+
+concurrency:
+  group: send-reminders
+  cancel-in-progress: false
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Send what's due
+        run: |
+          curl --fail-with-body --silent --show-error --max-time 60 \
+            -X POST -H "Content-Type: application/json" -d '{}' \
+            "https://sjlukjfmlfuwaondpkss.supabase.co/functions/v1/send-reminders"

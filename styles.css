@@ -446,3 +446,23 @@ ul.mini li:first-child { border-top: 0; }
 /* The Parent tab (member.js, school.js): one group per student */
 .pgroup + .pgroup { margin-top: 26px; }
 .pgroup > .panel + .panel { margin-top: 10px; }
+
+/* Reminders (reminders.js): the admin's section in a person's sheet, and "התזכורות שלי". */
+.rem h3 { margin-top: 22px; }
+.rem-list { list-style: none; margin: 0; padding: 0; }
+.rem-item { padding: 10px 0; border-top: 1px solid var(--line); display: grid; gap: 4px; }
+.rem-item:first-child { border-top: 0; }
+.rem-item.off { opacity: .6; }
+.rem-when { font-weight: 700; }
+.rem-msg { white-space: pre-wrap; overflow-wrap: anywhere; }
+.rem .small { font-size: .88rem; }
+.rem-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+.rem-btns button:not(.small) { flex: 1; }
+.rem-days { display: flex; gap: 6px; }
+.rem-day { flex: 1; min-width: 0; padding: 8px 0; min-height: 42px; background: transparent; color: inherit; border: 1px solid var(--line); font-weight: 600; }
+.rem-day[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
+.rem-quick { display: flex; gap: 14px; margin: 6px 0 4px; }
+.rem button.linkish { width: auto; min-height: 0; padding: 2px 0; background: none; border: 0; color: var(--accent); font-weight: 500; text-decoration: underline; }
+.rem-acts { margin-bottom: 6px; }
+.rem-form textarea { min-height: 72px; }
+.rem-switch { margin-top: 10px; }
