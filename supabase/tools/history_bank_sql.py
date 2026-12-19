@@ -3,13 +3,20 @@
 Run from the repo's root:  python3 supabase/tools/history_bank_sql.py
 The SQL is safe to run again: every row is inserted or updated by its key. It also makes the History
 learning path (once) and its test on 23.12.2026 with the day plan, if the path has no test yet.
+
+To update some units of a bank that is already loaded, name them and the file to write:
+    python3 supabase/tools/history_bank_sql.py --units u1 --out supabase/migrations/0017_history_unit1_book.sql
+That file has those units' rows, the new position of every other topic, and those units' written
+questions' coach (from supabase/content/history_coach.json), but not the path or its test.
 """
+import argparse
 import json
 import pathlib
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 SRC = ROOT / "supabase/content/history_nazi_germany.json"
+COACH = ROOT / "supabase/content/history_coach.json"
 OUT = ROOT / "supabase/migrations/0014_history_bank_data.sql"
 
 PATH_NAME = "History: Nazi Germany 1933–1938"
@@ -60,6 +67,15 @@ def check(data):
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--units", help="comma-separated lesson ids to update (default: the whole bank)")
+    parser.add_argument("--out", help="the file to write (default: 0014)")
+    args = parser.parse_args()
+    only = set(args.units.split(",")) if args.units else None
+    out_path = pathlib.Path(args.out) if args.out else OUT
+    if not out_path.is_absolute():
+        out_path = ROOT / out_path
+
     data = json.loads(SRC.read_text(encoding="utf-8"))
     check(data)
     bank = data["bank"]
@@ -68,7 +84,8 @@ def main():
     out = [
         "-- flawless: the History bank (Nazi Germany 1933–1938) for the exam on 23.12.2026, and its path.",
         "-- Made by supabase/tools/history_bank_sql.py from supabase/content/history_nazi_germany.json; don't edit by hand.",
-        "-- Run after 0013. Safe to run again.",
+        "-- Run after 0013. Safe to run again." if only is None else
+        f"-- Only units {', '.join(sorted(only))}, and the other topics' positions. Run after 0016. Safe to run again.",
         "",
         f"insert into learn.banks (id, title, source) values ({b}, {lit(bank['title'])}, {js(bank['source'])})",
         "on conflict (id) do update set title = excluded.title, source = excluded.source;",
@@ -77,6 +94,12 @@ def main():
     pos = 0
     for li, unit in enumerate(data["units"]):
         l = unit["lesson"]
+        if only is not None and l["id"] not in only:
+            for s in unit["skills"]:
+                out.append(f"update learn.skills set position = {pos} where bank_id = {b} and id = {lit(s['id'])};")
+                pos += 1
+            out.append("")
+            continue
         out.append(f"insert into learn.lessons (bank_id, id, position, name, when_label) values "
                    f"({b}, {lit(l['id'])}, {li}, {lit(l['name'])}, {lit(l.get('when'))})\n"
                    "on conflict (bank_id, id) do update set position = excluded.position, name = excluded.name, "
@@ -114,7 +137,19 @@ def main():
                 "on conflict (bank_id, key) do update set lesson_id = excluded.lesson_id, position = excluded.position, "
                 "question = excluded.question, answer = excluded.answer, book = excluded.book, skills = excluded.skills, "
                 "kind = excluded.kind, source = excluded.source, source_note = excluded.source_note;")
+        if only is not None:
+            coach = json.loads(COACH.read_text(encoding="utf-8"))
+            for wi, _ in enumerate(unit["written"]):
+                key = l["id"] + ":" + str(wi + 1)
+                tasks = coach[key]
+                value = json.dumps({"tasks": tasks}, ensure_ascii=False, separators=(",", ":"))
+                out.append(f"update learn.written set coach = {lit(value)}::jsonb where bank_id = {b} and key = {lit(key)};")
         out.append("")
+
+    if only is not None:
+        out_path.write_text("\n".join(out), encoding="utf-8")
+        print(f"wrote {out_path.relative_to(ROOT)} ({out_path.stat().st_size} bytes)", file=sys.stderr)
+        return
 
     lessons = [u["lesson"]["id"] for u in data["units"]]
     out += [
@@ -135,8 +170,8 @@ def main():
         "$$;",
         "",
     ]
-    OUT.write_text("\n".join(out), encoding="utf-8")
-    print(f"wrote {OUT.relative_to(ROOT)} ({OUT.stat().st_size} bytes)", file=sys.stderr)
+    out_path.write_text("\n".join(out), encoding="utf-8")
+    print(f"wrote {out_path.relative_to(ROOT)} ({out_path.stat().st_size} bytes)", file=sys.stderr)
 
 
 if __name__ == "__main__":
