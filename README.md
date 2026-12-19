@@ -36,6 +36,18 @@ After signing in:
   Each written question has a coach: its command verbs marked, the question broken into numbered tasks with an
   opening sentence for each, source lines to mark and quote, and an answer outline on request. The AI check
   ticks each task, says what is missing, and gives one or two improvements.
+- **היום שלי (My day)**: someone on a learning path lands on one Hebrew screen with everything left for today, from
+  every activity that has something to do: per path, today's step (rounds, a practice test or a simulation, the
+  written question) and the gaps (plan days not finished, a written answer below 100 to improve, mistakes waiting
+  for review), with the days to the test; plus a trip or tournament that is on today. Paths with the nearest test
+  come first, then the ones furthest behind. One tap opens the path right at that step. It reads the same
+  `learn_test_card` and `learn_map` as the path's own screens, so a new learning path shows up by itself
+  (`today.js`). An admin who is on activities of their own gets it as a **My day** tab.
+- **Roles**: each person on an activity has a role there, picked by the admin when they add them (approve sheet,
+  People, Activities). A learning path has **student** (practises, and gets its items on היום שלי) and **parent**
+  (sees how the students on that path are doing: their School dashboard, on the home screen, not their own practice).
+  A trip has participant and a tournament follower for now; a new role is one more entry in `activity_roles()`
+  ([`0020_activity_roles.sql`](supabase/migrations/0020_activity_roles.sql)) and in `activities.js`.
 - **Everyone else** first sees a **Join flawless** screen. Their request shows up in the admin's
   Requests tab. Once approved, they see the activities they're on, and nothing else.
 
@@ -180,6 +192,7 @@ Then redeploy (Deployments > ... > Redeploy) so the function picks them up.
    [`0015_history_coach.sql`](supabase/migrations/0015_history_coach.sql) and
    [`0016_history_coach_data.sql`](supabase/migrations/0016_history_coach_data.sql) (the answer coach, made by
    `supabase/tools/history_coach_sql.py` from `supabase/content/history_coach.json`).
+   Then [`0020_activity_roles.sql`](supabase/migrations/0020_activity_roles.sql) (a role for each person on an activity).
 7. Optional check: **Table Editor** now lists `flawless_admins`, `members`, `activities`, `activity_members`,
    `trip_details`, `trip_plan` and `learning_path_details`, each marked as protected by RLS.
 

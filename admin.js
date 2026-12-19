@@ -4,14 +4,17 @@
 import {
   el, run, toast, avatar, displayName, fmtTime, openSheet, tapRow,
 } from './ui.js';
-import { TYPES, typeOf, loadActivities, activityBody, activityLabel } from './activities.js';
+import { TYPES, typeOf, loadActivities, activityBody, activityLabel, rolesOf, roleLabel } from './activities.js';
 import { drawSchoolTab, openSchool } from './school.js';
+import { drawToday, hasDayItems } from './today.js';
 
 const TABS = [
   { id: 'requests', label: 'Requests' },
   { id: 'people', label: 'People' },
   { id: 'activities', label: 'Activities' },
   { id: 'school', label: 'School' },
+  // Only for an admin who is on activities of their own (a learning plan, say): their own day (today.js).
+  { id: 'today', label: 'My day' },
 ];
 
 export async function renderAdmin(view, supabase, me, isCurrent = () => true, startTab = null) {
@@ -19,24 +22,32 @@ export async function renderAdmin(view, supabase, me, isCurrent = () => true, st
   let data = null;
 
   async function load() {
-    const [members, activities, onActivity] = await Promise.all([
+    const [members, activities, onActivity, session] = await Promise.all([
       run(supabase.from('members')
         .select('user_id, email, full_name, avatar_url, message, status, requested_at, decided_at')
         .order('requested_at', { ascending: false })),
       loadActivities(supabase),
-      run(supabase.from('activity_members').select('activity_id, user_id')),
+      supabase.from('activity_members').select('activity_id, user_id, role')
+        .then((res) => (res.error ? supabase.from('activity_members').select('activity_id, user_id') : res))
+        .then((res) => (res.error ? null : res.data)),
+      supabase.auth.getSession(),
     ]);
     data = {
       members: members || [],
       activities: activities || [],
       onActivity: Array.isArray(onActivity) ? onActivity : [],
     };
+    // The activities this admin is on themselves, for the My day tab.
+    const myId = session?.data?.session?.user?.id;
+    const mine = new Set(data.onActivity.filter((r) => r.user_id === myId).map((r) => r.activity_id));
+    data.mine = data.activities.filter((a) => mine.has(a.id));  // with my_role, from loadActivities
+    data.hasDay = hasDayItems(data.mine);
     data.approved = data.members
       .filter((m) => m.status === 'approved')
       .sort((a, b) => displayName(a).localeCompare(displayName(b)));
     data.pending = data.members.filter((m) => m.status === 'pending');
     data.declined = data.members.filter((m) => m.status === 'declined');
-    if (!tab) tab = data.pending.length ? 'requests' : 'people';
+    if (!tab || (tab === 'today' && !data.hasDay)) tab = data.pending.length ? 'requests' : 'people';
   }
 
   async function refresh() {
@@ -47,7 +58,7 @@ export async function renderAdmin(view, supabase, me, isCurrent = () => true, st
 
   function draw() {
     const tabs = el('nav', { class: 'tabs', role: 'tablist' },
-      TABS.map((t) => el('button', {
+      TABS.filter((t) => t.id !== 'today' || data.hasDay).map((t) => el('button', {
         type: 'button', role: 'tab', 'aria-selected': String(t.id === tab),
         onclick: () => { tab = t.id; draw(); window.scrollTo({ top: 0 }); },
       }, t.label, t.id === 'requests' && data.pending.length
@@ -59,6 +70,8 @@ export async function renderAdmin(view, supabase, me, isCurrent = () => true, st
       activities: drawActivities,
       school: () => drawSchoolTab(data, me, (m) => openSchool(view, supabase, m,
         () => renderAdmin(view, supabase, me, isCurrent, 'school'))),
+      today: () => drawToday(supabase, data.mine, (a, start) => typeOf(a).open(view, supabase, a,
+        { onBack: () => renderAdmin(view, supabase, me, isCurrent, 'today'), isAdmin: true, start })),
     }[tab]();
 
     view.replaceChildren(tabs, body);
@@ -80,7 +93,7 @@ export async function renderAdmin(view, supabase, me, isCurrent = () => true, st
   // members be assigned.
   function openApprove(m) {
     const { body, close } = openSheet(`Approve ${displayName(m)}`, null, 'Cancel');
-    const picked = new Set();
+    const picked = new Map(); // activity id -> role
     const confirm = el('button', { type: 'button', class: 'ok', disabled: true }, 'Approve');
     const hint = el('p', { class: 'muted center', style: 'margin:8px 0 0;font-size:.88rem' },
       'Pick at least one activity.');
@@ -92,13 +105,14 @@ export async function renderAdmin(view, supabase, me, isCurrent = () => true, st
       hint.hidden = n > 0;
     };
 
-    const pick = (label, id) => {
+    const pick = (a) => {
       const box = el('input', { type: 'checkbox' });
+      const role = roleSelect(a, null, (r) => { if (picked.has(a.id)) picked.set(a.id, r); });
       box.addEventListener('change', () => {
-        if (box.checked) picked.add(id); else picked.delete(id);
+        if (box.checked) picked.set(a.id, role ? role.value : rolesOf(a)[0].id); else picked.delete(a.id);
         update();
       });
-      return el('label', { class: 'check' }, box, el('span', {}, label));
+      return el('div', { class: 'check-role' }, el('label', { class: 'check' }, box, el('span', {}, activityLabel(a))), role);
     };
 
     confirm.addEventListener('click', async () => {
@@ -109,7 +123,7 @@ export async function renderAdmin(view, supabase, me, isCurrent = () => true, st
       if (!approved) { update(); return; }
 
       const { error } = await supabase.from('activity_members').insert(
-        [...picked].map((activity_id) => ({ activity_id, user_id: m.user_id })));
+        [...picked].map(([activity_id, role]) => ({ activity_id, user_id: m.user_id, role })));
       if (error) {
         toast(`${displayName(m)} is approved, but some picks weren\u2019t saved. Add them in People.`, true);
       } else {
@@ -124,7 +138,7 @@ export async function renderAdmin(view, supabase, me, isCurrent = () => true, st
       el('p', { class: 'muted' }, 'Choose their activities. You can pick more than one.'),
       nothingYet
         ? el('p', { class: 'msg' }, 'Add an activity first, in the Activities tab.')
-        : el('div', {}, data.activities.map((a) => pick(activityLabel(a), a.id)),
+        : el('div', {}, data.activities.map((a) => pick(a)),
           el('div', { class: 'sheet-foot' }, confirm, hint)));
     update();
   }
@@ -161,20 +175,44 @@ export async function renderAdmin(view, supabase, me, isCurrent = () => true, st
 
   // ---- Assigning (shared by people and activities) ----------------------
 
-  const isOn = (activityId, userId) =>
-    data.onActivity.some((r) => r.activity_id === activityId && r.user_id === userId);
+  const onRow = (activityId, userId) =>
+    data.onActivity.find((r) => r.activity_id === activityId && r.user_id === userId);
+  const isOn = (activityId, userId) => !!onRow(activityId, userId);
 
-  // A checkbox row that adds or removes one person on one activity right away.
-  function assignCheck(label, checked, activityId, userId) {
+  // The role picker for an activity whose type has more than one role (a learning path:
+  // student or parent; 0020). null for the others: they get their one role.
+  function roleSelect(a, current, onChange) {
+    const roles = rolesOf(a);
+    if (roles.length < 2) return null;
+    const select = el('select', { class: 'role', 'aria-label': `Role on ${a.name}` },
+      roles.map((r) => el('option', { value: r.id, selected: r.id === (current || roles[0].id) }, r.label)));
+    select.addEventListener('change', () => onChange(select.value, select));
+    return select;
+  }
+
+  // A checkbox row that adds or removes one person on one activity right away, with
+  // their role on it where the type has a choice.
+  function assignCheck(label, a, userId) {
+    const activityId = a.id;
     const table = 'activity_members';
-    const row = { activity_id: activityId, user_id: userId };
+    const current = onRow(activityId, userId);
     const box = el('input', { type: 'checkbox' });
-    box.checked = checked;
+    box.checked = !!current;
+    const role = roleSelect(a, current?.role, async (value, select) => {
+      if (!box.checked) return; // used when ticked
+      select.disabled = true;
+      const ok = await run(supabase.from(table).update({ role: value })
+        .eq('activity_id', activityId).eq('user_id', userId), `Now ${roleLabel(a, value).toLowerCase()}`);
+      if (ok) data.onActivity = data.onActivity.map((r) => (r.activity_id === activityId && r.user_id === userId ? { ...r, role: value } : r));
+      else select.value = onRow(activityId, userId)?.role || rolesOf(a)[0].id;
+      select.disabled = false;
+    });
     box.addEventListener('change', async () => {
       box.disabled = true;
       const want = box.checked;
+      const row = { activity_id: activityId, user_id: userId };
       let q = supabase.from(table);
-      if (want) q = q.insert(row);
+      if (want) q = q.insert(role ? { ...row, role: role.value } : row);
       else {
         q = q.delete();
         for (const [k, v] of Object.entries(row)) q = q.eq(k, v);
@@ -182,15 +220,21 @@ export async function renderAdmin(view, supabase, me, isCurrent = () => true, st
       const ok = await run(q);
       if (!ok) box.checked = !want;
       else {
-        toast(want ? 'Added' : 'Removed');
+        toast(want ? (role ? `Added as ${roleLabel(a, role.value).toLowerCase()}` : 'Added') : 'Removed');
         data.onActivity = want
-          ? [...data.onActivity, row]
+          ? [...data.onActivity, { ...row, role: role ? role.value : rolesOf(a)[0].id }]
           : data.onActivity.filter((r) => !(r.activity_id === activityId && r.user_id === userId));
       }
       box.disabled = false;
     });
-    return el('label', { class: 'check' }, box, el('span', {}, label));
+    return el('div', { class: 'check-role' }, el('label', { class: 'check' }, box, el('span', {}, label)), role);
   }
+
+  // "Math: 9th grade" or, for a role that isn't the type's first, "Math: 9th grade (parent)".
+  const withRole = (text, a, userId) => {
+    const r = onRow(a.id, userId)?.role;
+    return r && r !== rolesOf(a)[0].id ? `${text} (${roleLabel(a, r).toLowerCase()})` : text;
+  };
 
   // ---- People -----------------------------------------------------------
 
@@ -220,8 +264,7 @@ export async function renderAdmin(view, supabase, me, isCurrent = () => true, st
     body.append(el('div', {},
       el('h3', {}, 'Activities'),
       data.activities.length
-        ? el('div', {}, data.activities.map((a) => assignCheck(
-          activityLabel(a), isOn(a.id, m.user_id), a.id, m.user_id)))
+        ? el('div', {}, data.activities.map((a) => assignCheck(activityLabel(a), a, m.user_id)))
         : el('p', { class: 'empty' }, 'No activities yet. Add one in the Activities tab.'),
       remove ? el('div', { style: 'margin-top:22px' }, remove) : null));
   }
@@ -243,7 +286,7 @@ export async function renderAdmin(view, supabase, me, isCurrent = () => true, st
             el('div', { class: 'title' }, displayName(m)),
             m.full_name ? el('div', { class: 'sub' }, m.email) : null,
             mine.length
-              ? el('div', { class: 'chips' }, mine.map((a) => el('span', { class: 'chip' }, activityLabel(a))))
+              ? el('div', { class: 'chips' }, mine.map((a) => el('span', { class: 'chip' }, withRole(activityLabel(a), a, m.user_id))))
               : el('div', { class: 'sub' }, 'No activities yet')));
         }))
         : el('p', { class: 'empty' }, 'No approved people yet. Approve a request first.'));
@@ -252,7 +295,8 @@ export async function renderAdmin(view, supabase, me, isCurrent = () => true, st
   // ---- Activities -----------------------------------------------------------
 
   function namesOn(activityId) {
-    const names = data.approved.filter((m) => isOn(activityId, m.user_id)).map(displayName);
+    const a = data.activities.find((x) => x.id === activityId) || { id: activityId };
+    const names = data.approved.filter((m) => isOn(activityId, m.user_id)).map((m) => withRole(displayName(m), a, m.user_id));
     return names.length ? `\uD83D\uDC65 ${names.join(', ')}` : 'Nobody on it yet';
   }
 
@@ -275,7 +319,7 @@ export async function renderAdmin(view, supabase, me, isCurrent = () => true, st
       }, x.label)),
       el('h3', {}, 'Who is on it?'),
       data.approved.length
-        ? el('div', {}, data.approved.map((m) => assignCheck(displayName(m), isOn(a.id, m.user_id), a.id, m.user_id)))
+        ? el('div', {}, data.approved.map((m) => assignCheck(displayName(m), a, m.user_id)))
         : el('p', { class: 'empty' }, 'No approved people yet.')));
   }
 
