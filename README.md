@@ -15,10 +15,15 @@ This version is a static page with sign-in through [Supabase Auth](https://supab
 
 After signing in:
 
-- **The admin** (`ahlasahla2026@gmail.com`) gets a dashboard that works on a phone, with three tabs:
+- **The admin** (`ahlasahla2026@gmail.com`) gets a dashboard that works on a phone, with four tabs:
   **Requests** (approve people who asked to join, picking their activities as you approve, or decline them),
-  **People** (tap someone to tick their activities) and **Activities** (add one of any type; tap one to open it,
-  set a learning path's test, or choose who's on it). On a trip the admin adds and changes the plan.
+  **People** (tap someone to tick their activities), **Activities** (add one of any type; tap one to open it,
+  set a learning path's test, or choose who's on it) and **School**. On a trip the admin adds and changes the plan.
+- **School** is the parents' view: one "How Yoav is doing in school" dashboard per child, over every learning
+  path the child is on (Math now, Geography or others later). Per subject: time spent this week and each of the
+  last 7 days, exercises solved and how many were right, readiness and days to the next test, the plan days that
+  were missed (and why), and the weakest lessons (`supabase/migrations/0011_school_dashboard.sql`, `school.js`).
+  Time counts only while a learning screen is open, on screen and in use (`timer.js`), from the day 0011 ran.
 - **Everyone else** first sees a **Join flawless** screen. Their request shows up in the admin's
   Requests tab. Once approved, they see the activities they're on, and nothing else.
 
@@ -153,6 +158,9 @@ Then redeploy (Deployments > ... > Redeploy) so the function picks them up.
    ```
 
    (In the flawless project this is already done.)
+
+   Then [`0010_tournaments.sql`](supabase/migrations/0010_tournaments.sql) and
+   [`0011_school_dashboard.sql`](supabase/migrations/0011_school_dashboard.sql) (time spent, and the School tab).
 7. Optional check: **Table Editor** now lists `flawless_admins`, `members`, `activities`, `activity_members`,
    `trip_details`, `trip_plan` and `learning_path_details`, each marked as protected by RLS.
 
@@ -211,6 +219,7 @@ The icons are drawn by `tools/icons.py` (needs Python with Pillow): `python3 too
 | Remove people (not admins) | | | | yes |
 | Practise a path, see own progress | | | on their own paths | all paths |
 | Set a path's test date and lessons | | | | yes |
+| See a child's school dashboard (time, exercises, readiness) | | | | yes |
 
 A declined request takes that person off all activities. They can ask again later.
 Removing someone deletes their membership and assignments but keeps their sign-in account, so if they sign in again they see **Join flawless** and can ask again.

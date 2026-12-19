@@ -10,7 +10,7 @@
 // - Nothing else is touched: no /api/ calls (the Supabase settings), no
 //   Supabase calls (sign-in, data, photos), nothing that isn't a GET. Those
 //   always go straight to the network, so sign-in and data are never stale.
-const CACHE = 'flawless-v1';
+const CACHE = 'flawless-v2';
 
 // The app shell, saved at install time so the app opens offline.
 const SHELL = [
@@ -28,6 +28,8 @@ const SHELL = [
   '/testplan.js',
   '/tournament.js',
   '/phone.js',
+  '/timer.js',
+  '/school.js',
   '/math.js',
   '/math-tex.js',
   '/figures.js',

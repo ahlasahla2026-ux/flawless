@@ -9,6 +9,7 @@ import { el, run, toast } from './ui.js';
 import { fmt } from './math.js';
 import { rich, drawing, shuffled, fill } from './learn-ui.js';
 import { testScreens } from './testplan.js';
+import { startTiming } from './timer.js';
 
 const STATE_ICON = { mastered: '\uD83D\uDC51', learning: '\u25D0', not_started: '\u25CB' };
 
@@ -20,6 +21,8 @@ export function openPath(view, supabase, pathId, onBack) {
     view.replaceChildren(el('div', { class: 'learn', dir: 'rtl', lang: 'he' }, ...nodes));
     window.scrollTo(0, 0);
   }
+  // Count the time spent on this path's screens, for the parents' school dashboard.
+  startTiming(supabase, pathId, view);
   const backButton = (label, onClick) =>
     el('button', { type: 'button', class: 'secondary small back', onclick: onClick }, `\u2192 ${label}`);
 
