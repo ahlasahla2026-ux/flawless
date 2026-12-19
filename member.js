@@ -5,6 +5,7 @@
 import { el, run, toast, tapRow } from './ui.js';
 import { loadActivities, activityBody, typeOf } from './activities.js';
 import { drawToday, hasDayItems } from './today.js';
+import { loadMyStudents, drawParentSchool, openSchool } from './school.js';
 
 export function renderJoin(view, supabase, me, refresh) {
   const declined = me.status === 'declined';
@@ -52,6 +53,8 @@ export async function renderMemberHome(view, supabase, isCurrent = () => true) {
 
   // Row level security returns only the activities this person is on.
   const activities = await loadActivities(supabase);
+  // A parent on a learning path (0020) also sees how its students are doing.
+  const kids = activities?.some((a) => a.my_role === 'parent') ? await loadMyStudents(supabase) : [];
   if (!isCurrent()) return;
   const back = () => renderMemberHome(view, supabase, isCurrent);
   // From "today" (today.js): open the activity, straight at a step when there is one.
@@ -66,6 +69,7 @@ export async function renderMemberHome(view, supabase, isCurrent = () => true) {
 
   view.replaceChildren(
     activities && hasDayItems(activities) ? drawToday(supabase, activities, openAt) : '',
+    kids.length ? drawParentSchool(kids, (m) => openSchool(view, supabase, m, back, 'Home')) : '',
     el('section', { class: 'panel' },
       el('h2', {}, 'Your activities'),
       activities && activities.length

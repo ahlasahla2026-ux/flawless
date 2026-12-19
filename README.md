@@ -43,6 +43,11 @@ After signing in:
   come first, then the ones furthest behind. One tap opens the path right at that step. It reads the same
   `learn_test_card` and `learn_map` as the path's own screens, so a new learning path shows up by itself
   (`today.js`). An admin who is on activities of their own gets it as a **My day** tab.
+- **Roles**: each person on an activity has a role there, picked by the admin when they add them (approve sheet,
+  People, Activities). A learning path has **student** (practises, and gets its items on היום שלי) and **parent**
+  (sees how the students on that path are doing: their School dashboard, on the home screen, not their own practice).
+  A trip has participant and a tournament follower for now; a new role is one more entry in `activity_roles()`
+  ([`0020_activity_roles.sql`](supabase/migrations/0020_activity_roles.sql)) and in `activities.js`.
 - **Everyone else** first sees a **Join flawless** screen. Their request shows up in the admin's
   Requests tab. Once approved, they see the activities they're on, and nothing else.
 

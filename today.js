@@ -4,12 +4,13 @@
 //   written question), the days of the plan that weren't finished, a written answer below 100
 //   that can still be improved, and the mistakes waiting on the review list;
 // - a learning path without a test: only its review list, if it has one;
+// - only the paths this person is a student on: a parent's paths are in the School view instead (0020);
 // - a trip or a tournament: only when it's on today.
 // Nothing here is subject-specific: it reads the same learn_test_card and learn_map the path's
 // own screens read (supabase/migrations/0006, 0011), so a new learning path shows up by itself.
 // One tap opens the path straight at that step (learn.js, openPath's start).
 import { el } from './ui.js';
-import { typeOf } from './activities.js';
+import { typeOf, isStudentOn } from './activities.js';
 
 const shortDate = (iso) => { const [, m, d] = iso.split('-'); return `${Number(d)}.${Number(m)}`; };
 const testWhen = (n) => (n === 0 ? 'המבחן היום' : n === 1 ? 'המבחן מחר' : `המבחן בעוד ${n} ימים`);
@@ -142,7 +143,7 @@ function eventCard(a, onOpen) {
 
 // Does this person's list have anything the "today" screen could show?
 export const hasDayItems = (activities, today = localToday()) => activities.some((a) =>
-  (a.type === 'learning_path' && a.bank) || ((a.type === 'trip' || a.type === 'tournament') && onToday(a, today)));
+  (isStudentOn(a) && a.bank) || ((a.type === 'trip' || a.type === 'tournament') && onToday(a, today)));
 
 // The "היום שלי" panel for these activities (already only this person's). onOpen(activity, start)
 // opens the activity, at start when given. Returns the panel at once and fills it in as the paths load.
@@ -152,7 +153,7 @@ export function drawToday(supabase, activities, onOpen) {
   const panel = el('section', { class: 'panel myday', dir: 'rtl', lang: 'he' },
     el('h2', {}, 'היום שלי'), body);
 
-  const paths = activities.filter((a) => a.type === 'learning_path' && a.bank);
+  const paths = activities.filter((a) => isStudentOn(a) && a.bank);
   const events = activities.filter((a) => (a.type === 'trip' || a.type === 'tournament') && onToday(a, today));
 
   Promise.all(paths.map(async (a) => {

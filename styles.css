@@ -437,3 +437,8 @@ ul.mini li:first-child { border-top: 0; }
 .myday .dgaps li { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: .9rem; }
 .myday .dgaps li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .myday .dgaps button { width: auto; flex: 0 0 auto; }
+
+/* Picking someone's role on an activity (admin.js, 0020) */
+.check-role { display: flex; align-items: center; gap: 8px; }
+.check-role > .check { flex: 1; min-width: 0; }
+.check-role select.role { width: auto; flex: 0 0 auto; padding: 6px 8px; min-height: 36px; border: 1px solid var(--line); background: var(--card); }

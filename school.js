@@ -1,6 +1,7 @@
 // The parents' view of school (supabase/migrations/0011): for each child, one
-// dashboard over all the learning-path activities they are on (Math now,
-// Geography or anything else later). Only admins (the parents) can load it;
+// dashboard over all the learning-path activities they are on as a student (Math now,
+// Geography or anything else later). Admins see every child. Someone on a learning path
+// as a parent (0020) sees the students on that path, over the paths they are a parent on;
 // the database refuses everyone else.
 //
 // Per subject: time spent this week, exercises solved and how many were right,
@@ -37,7 +38,8 @@ export function schoolChildren(data, me) {
     .map((m) => ({
       member: m,
       subjects: data.activities.filter((a) => paths.has(a.id)
-        && data.onActivity.some((r) => r.activity_id === a.id && r.user_id === m.user_id)),
+        && data.onActivity.some((r) => r.activity_id === a.id && r.user_id === m.user_id
+          && (r.role || 'student') === 'student')),
     }))
     .filter((c) => c.subjects.length);
 }
@@ -163,8 +165,8 @@ function subjectCard(s) {
     ex.all ? el('p', { class: 'muted small' }, `In all: ${ex.all} exercises, ${pct(ex.all_right, ex.all)}.`) : null);
 }
 
-export async function openSchool(view, supabase, member, onBack) {
-  const back = el('button', { type: 'button', class: 'secondary small back', onclick: onBack }, '\u2190 School');
+export async function openSchool(view, supabase, member, onBack, backLabel = 'School') {
+  const back = el('button', { type: 'button', class: 'secondary small back', onclick: onBack }, `\u2190 ${backLabel}`);
   const name = firstName(member);
   view.replaceChildren(back, el('p', { class: 'muted center' }, 'Loading\u2026'));
   const data = await run(supabase.rpc('school_dashboard', { p_user: member.user_id }));
@@ -175,7 +177,7 @@ export async function openSchool(view, supabase, member, onBack) {
     return;
   }
   const refresh = el('button', { type: 'button', class: 'secondary small',
-    onclick: () => openSchool(view, supabase, member, onBack) }, 'Refresh');
+    onclick: () => openSchool(view, supabase, member, onBack, backLabel) }, 'Refresh');
   view.replaceChildren(
     el('div', { class: 'school' },
       el('div', { class: 'school-top' }, back, refresh),
@@ -192,4 +194,50 @@ export async function openSchool(view, supabase, member, onBack) {
           ? `Time counts only while a learning screen is open and in use, since ${fmtDay(data.tracking_since)}.`
           : 'Time counts only while a learning screen is open and in use. None is recorded yet.')));
   window.scrollTo(0, 0);
+}
+
+// ---- A parent's view (0020) ------------------------------------------------------
+
+// The children this person follows as a parent: [{ member, subjects: [activity names] }], from my_students.
+export async function loadMyStudents(supabase) {
+  const { data, error } = await supabase.rpc('my_students');
+  if (error || !Array.isArray(data)) return [];
+  const kids = new Map();
+  for (const r of data) {
+    const k = kids.get(r.user_id) || { member: { user_id: r.user_id, email: r.email, full_name: r.full_name, avatar_url: r.avatar_url }, subjects: [], paths: [] };
+    k.subjects.push(r.activity);
+    k.paths.push(r.activity_id);
+    kids.set(r.user_id, k);
+  }
+  return [...kids.values()];
+}
+
+// The home screen's School panel for a parent: one row per child.
+export function drawParentSchool(kids, openChild) {
+  return el('section', { class: 'panel' },
+    el('h2', {}, 'School'),
+    el('p', { class: 'muted', style: 'margin-top:-6px' }, 'How the children you follow are doing in their learning paths.'),
+    el('ul', { class: 'list' }, kids.map(({ member, subjects }) => el('li', {
+      class: 'item tap', tabindex: '0', role: 'button',
+      onclick: () => openChild(member),
+      onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openChild(member); } },
+    },
+    avatar(member),
+    el('div', { class: 'body' },
+      el('div', { class: 'title' }, `How ${firstName(member)} is doing in school`),
+      el('div', { class: 'chips' }, subjects.map((n) => el('span', { class: 'chip' }, `\uD83D\uDCDA ${n}`))))))));
+}
+
+// A learning path opened by a parent: its students' dashboards (straight to it when there's one).
+export async function openParentView(view, supabase, a, onBack) {
+  view.replaceChildren(el('p', { class: 'muted center' }, 'Loading\u2026'));
+  const kids = (await loadMyStudents(supabase)).filter((k) => k.paths.includes(a.id));
+  if (kids.length === 1) return openSchool(view, supabase, kids[0].member, onBack, 'Back');
+  const self = () => openParentView(view, supabase, a, onBack);
+  view.replaceChildren(
+    el('button', { type: 'button', class: 'secondary small back', onclick: onBack }, '\u2190 Back'),
+    kids.length
+      ? drawParentSchool(kids, (m) => openSchool(view, supabase, m, self, 'Back'))
+      : el('section', { class: 'panel' }, el('h2', {}, `\uD83D\uDCDA ${a.name}`),
+        el('p', { class: 'empty' }, 'No student is on this path yet.')));
 }
