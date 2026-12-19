@@ -6,6 +6,7 @@ import { el, run, toast, tapRow } from './ui.js';
 import { loadActivities, activityBody, typeOf } from './activities.js';
 import { drawToday, hasDayItems } from './today.js';
 import { loadMyStudents, drawParentSchool, openSchool } from './school.js';
+import { myRemindersCard } from './reminders.js';
 
 export function renderJoin(view, supabase, me, refresh) {
   const declined = me.status === 'declined';
@@ -69,6 +70,7 @@ export async function renderMemberHome(view, supabase, isCurrent = () => true) {
 
   view.replaceChildren(
     activities && hasDayItems(activities) ? drawToday(supabase, activities, openAt) : '',
+    myRemindersCard(supabase), // the reminders an admin set for this person, and this phone's switch
     kids.length ? drawParentSchool(kids, (m) => openSchool(view, supabase, m, back, 'Home')) : '',
     el('section', { class: 'panel' },
       el('h2', {}, 'Your activities'),

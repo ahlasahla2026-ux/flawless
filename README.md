@@ -203,6 +203,9 @@ Then redeploy (Deployments > ... > Redeploy) so the function picks them up.
    For the Literature path: [`0021_literature_antigone.sql`](supabase/migrations/0021_literature_antigone.sql)
    (made by `supabase/tools/literature_bank_sql.py` from `supabase/content/literature_antigone.json`; needs
    0013 and 0015, adds no tables), and deploy `check-written` again for the literature rubric.
+   For reminders: [`0022_reminders.sql`](supabase/migrations/0022_reminders.sql), then deploy the edge function
+   `send-reminders` with JWT verification off (`supabase functions deploy send-reminders --no-verify-jwt`); the
+   workflow `.github/workflows/reminders.yml` calls it (see Reminders below).
 7. Optional check: **Table Editor** now lists `flawless_admins`, `members`, `activities`, `activity_members`,
    `trip_details`, `trip_plan` and `learning_path_details`, each marked as protected by RLS.
 
@@ -262,6 +265,25 @@ The admin's page calls `notify-score` after each save. It sends only when the sc
 people who can still open the tournament, and deletes phones the push service says are gone. The app's key pair
 is made by `notify-score` on its first call and kept in `public.push_keys`, which no page can read; there are no
 secrets to set.
+
+## Reminders
+
+In **People**, tap someone: under **תזכורות** the admin adds reminders for that person, each with a time (Israel
+time), the days of the week, a message, and which of their activities it's about (or all). With **להוסיף מה נשאר
+להיום** on, the notification adds a line on what's left today in those activities (rounds, practice test, written
+question, missed days), read the same way as "היום שלי". Tapping it opens the app at "היום שלי".
+
+The person turns reminders on per phone in **התזכורות שלי** on their home screen (same phone rules as score
+notifications above). A phone that already gets score notifications gets their reminders too.
+
+How it's sent (`supabase/migrations/0022_reminders.sql`, `supabase/functions/send-reminders`, `reminders.js`):
+the GitHub Actions workflow `.github/workflows/reminders.yml` calls `send-reminders` every 5 minutes. The function
+claims the reminders due now (at most once a day each) and sends them. No database add-on (pg_cron, pg_net) and no
+secret: the function takes no input and only sends what is due and not sent yet. GitHub can start a scheduled run
+a few minutes late, so a reminder can arrive up to about 10 minutes after its time; a reminder set for a time that
+already passed today starts tomorrow. GitHub pauses scheduled workflows in a public repo after 60 days with no
+commits: **Actions > Send reminders > Enable workflow** turns it back on. **Run workflow** there sends what's due
+right away.
 
 The icons are drawn by `tools/icons.py` (needs Python with Pillow): `python3 tools/icons.py icons`.
 

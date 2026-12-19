@@ -7,6 +7,7 @@ import {
 import { TYPES, typeOf, loadActivities, activityBody, activityLabel, rolesOf, roleLabel } from './activities.js';
 import { drawSchoolTab, openSchool } from './school.js';
 import { drawToday, hasDayItems } from './today.js';
+import { remindersSection, myRemindersCard } from './reminders.js';
 
 const TABS = [
   { id: 'requests', label: 'Requests' },
@@ -70,8 +71,9 @@ export async function renderAdmin(view, supabase, me, isCurrent = () => true, st
       activities: drawActivities,
       school: () => drawSchoolTab(data, me, (m) => openSchool(view, supabase, m,
         () => renderAdmin(view, supabase, me, isCurrent, 'school'))),
-      today: () => drawToday(supabase, data.mine, (a, start) => typeOf(a).open(view, supabase, a,
+      today: () => el('div', {}, drawToday(supabase, data.mine, (a, start) => typeOf(a).open(view, supabase, a,
         { onBack: () => renderAdmin(view, supabase, me, isCurrent, 'today'), isAdmin: true, start })),
+      myRemindersCard(supabase)),
     }[tab]();
 
     view.replaceChildren(tabs, body);
@@ -266,6 +268,8 @@ export async function renderAdmin(view, supabase, me, isCurrent = () => true, st
       data.activities.length
         ? el('div', {}, data.activities.map((a) => assignCheck(activityLabel(a), a, m.user_id)))
         : el('p', { class: 'empty' }, 'No activities yet. Add one in the Activities tab.'),
+      // Reminders for this person (reminders.js, 0022): time, days, message, which activities.
+      remindersSection(supabase, m, data.activities, (activityId) => isOn(activityId, m.user_id)),
       remove ? el('div', { style: 'margin-top:22px' }, remove) : null));
   }
 
