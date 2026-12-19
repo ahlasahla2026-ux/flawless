@@ -443,6 +443,10 @@ ul.mini li:first-child { border-top: 0; }
 .check-role > .check { flex: 1; min-width: 0; }
 .check-role select.role { width: auto; flex: 0 0 auto; padding: 6px 8px; min-height: 36px; border: 1px solid var(--line); background: var(--card); }
 
+/* The Parent tab (member.js, school.js): one group per student */
+.pgroup + .pgroup { margin-top: 26px; }
+.pgroup > .panel + .panel { margin-top: 10px; }
+
 /* Reminders (reminders.js): the admin's section in a person's sheet, and "התזכורות שלי". */
 .rem h3 { margin-top: 22px; }
 .rem-list { list-style: none; margin: 0; padding: 0; }

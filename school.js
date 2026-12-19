@@ -112,7 +112,7 @@ function todayLine(p) {
     + (p.focus ? ` Topics: ${p.focus}.` : '');
 }
 
-function subjectCard(s) {
+export function subjectCard(s) {
   const head = el('div', { class: 'subj-head' },
     el('h3', {}, `\uD83D\uDCDA ${s.name}`),
     el('span', { class: 'muted small' }, s.last_active ? `Last active ${fmtTime(s.last_active)}` : 'Not started yet'));
@@ -240,4 +240,30 @@ export async function openParentView(view, supabase, a, onBack) {
       ? drawParentSchool(kids, (m) => openSchool(view, supabase, m, self, 'Back'))
       : el('section', { class: 'panel' }, el('h2', {}, `\uD83D\uDCDA ${a.name}`),
         el('p', { class: 'empty' }, 'No student is on this path yet.')));
+}
+
+// The home screen's Parent tab (member.js): the progress cards of every student this person
+// follows as a parent, grouped by student, each over the paths they are a parent on.
+export function drawParentTab(supabase, kids) {
+  const body = el('div', { class: 'school' }, el('p', { class: 'muted center' }, 'Loading\u2026'));
+  Promise.all(kids.map(async (k) => ({ k, res: await supabase.rpc('school_dashboard', { p_user: k.member.user_id }) })))
+    .then((all) => {
+      body.replaceChildren(...all.map(({ k, res }) => {
+        const name = firstName(k.member);
+        const subjects = res.data?.subjects || [];
+        return el('div', { class: 'pgroup' },
+          el('section', { class: 'panel school-hero' },
+            avatar(k.member),
+            el('div', {},
+              el('h2', {}, displayName(k.member)),
+              el('p', { class: 'muted small' }, res.data
+                ? `How ${name} is doing \u00b7 this week started ${fmtDay(res.data.week_start)}`
+                : 'This couldn\u2019t be loaded.'))),
+          res.data && !subjects.length
+            ? el('section', { class: 'panel' }, el('p', { class: 'empty' }, `${name} isn\u2019t a student on your paths yet.`))
+            : subjects.map(subjectCard));
+      }),
+      el('p', { class: 'muted small center' }, 'Time counts only while a learning screen is open and in use.'));
+    });
+  return body;
 }

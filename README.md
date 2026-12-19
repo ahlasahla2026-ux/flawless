@@ -45,7 +45,8 @@ After signing in:
   (`today.js`). An admin who is on activities of their own gets it as a **My day** tab.
 - **Roles**: each person on an activity has a role there, picked by the admin when they add them (approve sheet,
   People, Activities). A learning path has **student** (practises, and gets its items on היום שלי) and **parent**
-  (sees how the students on that path are doing: their School dashboard, on the home screen, not their own practice).
+  (sees how the students on that path are doing, not their own practice). Someone who is a parent on any path gets
+  a **Parent** tab beside **Home**, with the progress cards of the students they follow, grouped by student.
   A trip has participant and a tournament follower for now; a new role is one more entry in `activity_roles()`
   ([`0020_activity_roles.sql`](supabase/migrations/0020_activity_roles.sql)) and in `activities.js`.
 - **Literature: Antigone, scenes 2–3** is a third learning path, for the quiz on 22.12.2026. 3 lessons (terms

@@ -5,7 +5,7 @@
 import { el, run, toast, tapRow } from './ui.js';
 import { loadActivities, activityBody, typeOf } from './activities.js';
 import { drawToday, hasDayItems } from './today.js';
-import { loadMyStudents, drawParentSchool, openSchool } from './school.js';
+import { loadMyStudents, drawParentTab } from './school.js';
 import { myRemindersCard } from './reminders.js';
 
 export function renderJoin(view, supabase, me, refresh) {
@@ -49,7 +49,9 @@ export function renderPending(view, supabase, me, refresh) {
       el('button', { type: 'button', class: 'secondary', onclick: refresh }, 'Check again')));
 }
 
-export async function renderMemberHome(view, supabase, isCurrent = () => true) {
+// tab: 'home' or, for someone who is a parent on a learning path (0020), 'parent': the progress
+// cards of the students they follow, grouped by student (school.js).
+export async function renderMemberHome(view, supabase, isCurrent = () => true, tab = 'home') {
   view.replaceChildren(el('p', { class: 'muted center' }, 'Loading…'));
 
   // Row level security returns only the activities this person is on.
@@ -57,7 +59,7 @@ export async function renderMemberHome(view, supabase, isCurrent = () => true) {
   // A parent on a learning path (0020) also sees how its students are doing.
   const kids = activities?.some((a) => a.my_role === 'parent') ? await loadMyStudents(supabase) : [];
   if (!isCurrent()) return;
-  const back = () => renderMemberHome(view, supabase, isCurrent);
+  const back = () => renderMemberHome(view, supabase, isCurrent, 'home');
   // From "today" (today.js): open the activity, straight at a step when there is one.
   const openAt = (a, start) => typeOf(a).open(view, supabase, a, { onBack: back, isAdmin: false, start });
 
@@ -68,13 +70,27 @@ export async function renderMemberHome(view, supabase, isCurrent = () => true) {
       { class: 'activity' }, ...activityBody(a));
   };
 
-  view.replaceChildren(
+  const home = () => [
     activities && hasDayItems(activities) ? drawToday(supabase, activities, openAt) : '',
     myRemindersCard(supabase), // the reminders an admin set for this person, and this phone's switch
-    kids.length ? drawParentSchool(kids, (m) => openSchool(view, supabase, m, back, 'Home')) : '',
     el('section', { class: 'panel' },
       el('h2', {}, 'Your activities'),
       activities && activities.length
         ? el('ul', { class: 'list' }, activities.map(row))
-        : el('p', { class: 'empty' }, activities ? 'Nothing here yet. An admin adds you to activities.' : 'Your activities couldn’t be loaded.')));
+        : el('p', { class: 'empty' }, activities ? 'Nothing here yet. An admin adds you to activities.' : 'Your activities couldn’t be loaded.')),
+  ];
+
+  if (!kids.length) {
+    view.replaceChildren(...home());
+    return;
+  }
+  const draw = (id) => {
+    const tabs = el('nav', { class: 'tabs', role: 'tablist' },
+      [['home', 'Home'], ['parent', 'Parent']].map(([t, label]) => el('button', {
+        type: 'button', role: 'tab', 'aria-selected': String(t === id),
+        onclick: () => { draw(t); window.scrollTo({ top: 0 }); },
+      }, label)));
+    view.replaceChildren(tabs, ...(id === 'parent' ? [drawParentTab(supabase, kids)] : home()));
+  };
+  draw(tab === 'parent' ? 'parent' : 'home');
 }
