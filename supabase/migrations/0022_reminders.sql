@@ -304,8 +304,16 @@ as $$
 declare
   v_today date := (now() at time zone 'Asia/Jerusalem')::date;
   v_out jsonb := '[]'::jsonb;
+  v_card jsonb;
+  v_claims text := current_setting('request.jwt.claims', true);
+  v_sub text := current_setting('request.jwt.claim.sub', true);
   r record;
 begin
+  -- The learning-path functions answer for the signed-in person. Here (the service role, from
+  -- send-reminders) there is none, so read as the reminder's person, for this transaction only,
+  -- exactly what they would see on "היום שלי".
+  perform set_config('request.jwt.claims', jsonb_build_object('sub', p_user, 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claim.sub', p_user::text, true);
   for r in
     select a.id, a.type, a.name, a.starts_on, a.ends_on, am.role, lp.bank
     from public.activity_members am
@@ -316,13 +324,19 @@ begin
     order by a.name
   loop
     if r.type = 'learning_path' and r.role = 'student' and r.bank is not null then
-      v_out := v_out || jsonb_build_object('id', r.id, 'type', r.type, 'name', r.name,
-                                           'card', learn.test_card(p_user, r.id));
+      begin
+        v_card := learn.test_card(p_user, r.id);
+      exception when others then
+        v_card := null; -- one path that can't be read doesn't stop the reminder
+      end;
+      v_out := v_out || jsonb_build_object('id', r.id, 'type', r.type, 'name', r.name, 'card', v_card);
     elsif r.type in ('trip', 'tournament') and r.starts_on is not null
           and r.starts_on <= v_today and v_today <= coalesce(r.ends_on, r.starts_on) then
       v_out := v_out || jsonb_build_object('id', r.id, 'type', r.type, 'name', r.name, 'on_today', true);
     end if;
   end loop;
+  perform set_config('request.jwt.claims', coalesce(v_claims, ''), true);
+  perform set_config('request.jwt.claim.sub', coalesce(v_sub, ''), true);
   return v_out;
 end;
 $$;
