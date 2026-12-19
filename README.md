@@ -25,13 +25,14 @@ After signing in:
   were missed (and why), and the weakest lessons (`supabase/migrations/0011_school_dashboard.sql`, `school.js`).
   Time counts only while a learning screen is open, on screen and in use (`timer.js`), from the day 0011 ran.
 - **History: Nazi Germany 1933–1938** is a second learning path, for the exam on 23.12.2026 (the book
-  "מסעות בזמן – משלום למלחמה ולשואה", pages 95–170). 4 units, 27 topics, each with study notes, 8 quick questions
-  and written questions (explain, describe, give an example, and source questions on 4 passages), typed and
-  checked by AI with a history teacher's rubric. The plan: units 1–2 on Saturday 19.12, unit 3 on Sunday,
-  unit 4 on Monday, a simulation and a written question on Tuesday. The content was written from general
-  historical knowledge after the exam's page list, not from the book's text; unit 1 (pp 95–100) was rewritten
-  from the book's own text in [`0017_history_unit1_book.sql`](supabase/migrations/0017_history_unit1_book.sql), and
-  units 2–3 (pp 114–119, 125–136) in [`0018_history_units23_book.sql`](supabase/migrations/0018_history_units23_book.sql).
+  "מסעות בזמן – משלום למלחמה ולשואה", pages 95–170). 4 units, 32 topics, each with study notes, 8 quick questions
+  and written questions (explain, describe, and the book's own source questions on its passages and graph), typed
+  and checked by AI with a history teacher's rubric. The plan: units 1–2 on Saturday 19.12, unit 3 on Sunday,
+  unit 4 on Monday, a simulation and a written question on Tuesday. The first version was written from general
+  historical knowledge after the exam's page list; every unit was then rewritten from the book's own text:
+  unit 1 (pp 95–100) in [`0017_history_unit1_book.sql`](supabase/migrations/0017_history_unit1_book.sql),
+  units 2–3 (pp 114–119, 125–136) in [`0018_history_units23_book.sql`](supabase/migrations/0018_history_units23_book.sql),
+  and unit 4 (pp 157–170) in [`0019_history_unit4_book.sql`](supabase/migrations/0019_history_unit4_book.sql).
   Each written question has a coach: its command verbs marked, the question broken into numbered tasks with an
   opening sentence for each, source lines to mark and quote, and an answer outline on request. The AI check
   ticks each task, says what is missing, and gives one or two improvements.
