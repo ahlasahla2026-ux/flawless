@@ -24,6 +24,12 @@ After signing in:
   last 7 days, exercises solved and how many were right, readiness and days to the next test, the plan days that
   were missed (and why), and the weakest lessons (`supabase/migrations/0011_school_dashboard.sql`, `school.js`).
   Time counts only while a learning screen is open, on screen and in use (`timer.js`), from the day 0011 ran.
+- **History: Nazi Germany 1933–1938** is a second learning path, for the exam on 23.12.2026 (the book
+  "מסעות בזמן – משלום למלחמה ולשואה", pages 95–170). 4 units, 27 topics, each with study notes, 8 quick questions
+  and written questions (explain, describe, give an example, and source questions on 4 passages), typed and
+  checked by AI with a history teacher's rubric. The plan: units 1–2 on Saturday 19.12, unit 3 on Sunday,
+  unit 4 on Monday, a simulation and a written question on Tuesday. The content was written from general
+  historical knowledge after the exam's page list, not from the book's text.
 - **Everyone else** first sees a **Join flawless** screen. Their request shows up in the admin's
   Requests tab. Once approved, they see the activities they're on, and nothing else.
 
@@ -161,6 +167,10 @@ Then redeploy (Deployments > ... > Redeploy) so the function picks them up.
 
    Then [`0010_tournaments.sql`](supabase/migrations/0010_tournaments.sql) and
    [`0011_school_dashboard.sql`](supabase/migrations/0011_school_dashboard.sql) (time spent, and the School tab).
+   For the History path: [`0013_written_topics_and_day_plan.sql`](supabase/migrations/0013_written_topics_and_day_plan.sql)
+   (topic notes, written questions per topic with typed answers, plans that name each day's lessons) and
+   [`0014_history_bank_data.sql`](supabase/migrations/0014_history_bank_data.sql) (made by
+   `supabase/tools/history_bank_sql.py` from `supabase/content/history_nazi_germany.json`).
 7. Optional check: **Table Editor** now lists `flawless_admins`, `members`, `activities`, `activity_members`,
    `trip_details`, `trip_plan` and `learning_path_details`, each marked as protected by RLS.
 

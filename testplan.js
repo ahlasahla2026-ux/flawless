@@ -1,6 +1,7 @@
 // Getting ready for a test, the mathly way (supabase/migrations/0006): the test card on the path's map
 // (readiness, days left, today's step), the plan day by day, practice tests and simulations, their
-// results, and the day's written question, photographed and checked by AI (supabase/functions/check-written).
+// results, and written questions (the day's, or a topic's), typed or photographed and checked by AI
+// (supabase/functions/check-written). A History-style plan can name each day's lessons (0013).
 //
 // As in learn.js, the page never gets a right answer: a test's result names the mistakes and their tips.
 import { el, run, toast, openSheet } from './ui.js';
@@ -55,10 +56,15 @@ export function testScreens(ctx) {
     if (step.done) return el('p', { class: 'today done' }, `\u2713 היום בתוכנית בוצע: ${step.title}`);
     if (step.kind !== 'daily') {
       return el('div', { class: 'today' }, el('b', {}, title),
-        el('button', { type: 'button', onclick: () => goStep(test, step) }, 'להתחיל'));
+        el('div', { class: 'row' },
+          step.test_done
+            ? el('span', { class: 'okchip' }, '\u2713 ' + (step.kind === 'simulation' ? 'סימולציה' : 'מבחן תרגול'))
+            : el('button', { type: 'button', onclick: () => goStep(test, step) }, 'להתחיל'),
+          writtenButton(step)));
     }
     return el('div', { class: 'today' },
       el('b', {}, title),
+      step.focus ? el('div', { class: 'small' }, `\uD83D\uDCD6 היום לומדים: ${step.focus}`) : null,
       el('div', { class: 'muted small' },
         `${test.daily_lesson?.name || ''} \u00B7 ${Math.min(step.answers, step.need)}/${step.need} תשובות`,
         step.written_needed ? ` \u00B7 ${writtenText(step)}` : ''),
@@ -66,12 +72,14 @@ export function testScreens(ctx) {
         step.rounds_ok
           ? el('span', { class: 'okchip' }, '\u2713 סבב')
           : el('button', { type: 'button', onclick: () => goRound(test) }, `${PLAN_ICON.daily} סבב`),
-        step.written_needed
-          ? (step.written?.state === 'checked'
-            ? el('span', { class: 'okchip' }, '\u2713 שאלה כתובה')
-            : el('button', { type: 'button', class: 'secondary', onclick: () => openWritten(step.day) }, '\u270D\uFE0F שאלה כתובה'))
-          : null));
+        writtenButton(step)));
   }
+
+  const writtenButton = (step) => (step.written_needed
+    ? (step.written?.state === 'checked'
+      ? el('span', { class: 'okchip' }, '\u2713 שאלה כתובה')
+      : el('button', { type: 'button', class: 'secondary', onclick: () => openWritten(step.day) }, '\u270D\uFE0F שאלה כתובה'))
+    : null);
 
   const writtenText = (row) => (row.written?.state === 'checked'
     ? `\u270D\uFE0F שאלה כתובה \u2713 ${row.written.grade ?? ''}`.trim()
@@ -101,15 +109,15 @@ export function testScreens(ctx) {
 
     const row = (r) => {
       const sub = r.kind === 'daily'
-        ? ['תרגול למבחן', r.state !== 'coming' ? `${Math.min(r.answers, r.need)}/${r.need}` : '',
+        ? [r.focus || 'תרגול למבחן', r.state !== 'coming' ? `${Math.min(r.answers, r.need)}/${r.need}` : '',
           r.written_needed && r.state !== 'coming' ? writtenText(r) : ''].filter(Boolean).join(' \u00B7 ')
-        : '';
+        : r.written_needed && r.state !== 'coming' ? writtenText(r) : '';
       return el('li', { class: 'prow ' + r.state },
         el('span', { class: 'pmark', 'aria-hidden': 'true' }, MARK[r.state]),
         el('div', { class: 'pbody' },
           el('b', {}, `${shortDate(r.day)} \u00B7 ${PLAN_ICON[r.kind]} ${r.title}`),
           sub ? el('div', { class: 'muted small' }, sub) : null),
-        r.kind === 'daily' && r.written_needed && r.written?.state !== 'checked'
+        r.written_needed && r.written?.state !== 'checked'
           ? el('button', { type: 'button', class: 'secondary small', 'aria-label': `שאלה כתובה של ${shortDate(r.day)}`,
             onclick: () => openWritten(r.day) }, '\u270D\uFE0F')
           : null,
@@ -125,9 +133,10 @@ export function testScreens(ctx) {
           sofar.length ? ` \u00B7 בוצעו ${done} מתוך ${sofar.length} ימים` : ''),
         el('div', { class: 'bar' }, el('i', { style: `width:${rows.length ? Math.round(100 * done / rows.length) : 0}%` })),
         rows.length
-          ? el('p', { class: 'muted small' },
-            'כל יום צעד אחד למבחן: מבחן תרגול או סימולציה בימים שנקבעו, ובשאר הימים תרגול בחומר המבחן (סבב = 10 תשובות) בשיעור שהכי מעלה את הציון',
-            test.written_pool ? ' ועוד שאלה כתובה אחת מדפי העבודה (הוכחה או תרגיל), שהבינה המלאכותית בודקת.' : '.')
+          ? el('p', { class: 'muted small' }, rows.some((r) => r.focus)
+            ? 'כל יום צעד אחד למבחן: ביום לימוד לומדים את הנושאים של אותו יום (סיכום, ואז סבבים של שאלות; סבב = 10 תשובות) ועונים על שאלה כתובה אחת שהבינה המלאכותית בודקת. ביום האחרון: סימולציה על כל החומר ושאלה כתובה.'
+            : ['כל יום צעד אחד למבחן: מבחן תרגול או סימולציה בימים שנקבעו, ובשאר הימים תרגול בחומר המבחן (סבב = 10 תשובות) בשיעור שהכי מעלה את הציון',
+              test.written_pool ? ' ועוד שאלה כתובה אחת מדפי העבודה (הוכחה או תרגיל), שהבינה המלאכותית בודקת.' : '.'].join(''))
           : el('p', { class: 'empty' }, 'עוד אין תוכנית למבחן הזה.'),
         past.length
           ? el('details', { class: 'ppast' },
@@ -326,8 +335,17 @@ export function testScreens(ctx) {
     if (work) drawWritten(work);
   }
 
-  function drawWritten(work) {
+  // A topic's written question, outside the plan. back: { label, go } to return to the topic.
+  async function openTopicWritten(key, back) {
+    const work = await load('learn_written_open', { p_key: key });
+    if (work) drawWritten(work, back);
+  }
+
+  const KIND = { explain: 'הסבירו', describe: 'תארו', example: 'הביאו דוגמה', source: 'שאלת מקור' };
+
+  function drawWritten(work, back = { label: 'לתוכנית', go: drawPlan }) {
     const seq = ctx.current();
+    const history = work.subject === 'history';
     const checked = work.state === 'checked';
     const status = el('p', { class: 'msg', role: 'status' });
     const preview = el('img', { class: 'preview', alt: 'הצילום שלכם', hidden: true });
@@ -359,7 +377,34 @@ export function testScreens(ctx) {
         send.disabled = false;
         return;
       }
-      drawWritten(data);
+      drawWritten(data, back);
+    });
+
+    // A typed answer (the main way for History; Math answers are photographed).
+    const typedStatus = el('p', { class: 'msg', role: 'status' });
+    const typed = el('textarea', { class: 'typed', rows: '7', maxlength: '6000', dir: 'rtl',
+      placeholder: 'כתבו כאן את התשובה, במשפטים מלאים.' });
+    typed.value = work.answer_text || '';
+    const sendTyped = el('button', { type: 'button' }, 'לשלוח לבדיקה');
+    sendTyped.addEventListener('click', async () => {
+      const text = typed.value.trim();
+      if (text.length < 15) {
+        typedStatus.textContent = 'כתבו תשובה קצת יותר מלאה לפני שליחה.';
+        typedStatus.classList.add('error');
+        return;
+      }
+      sendTyped.disabled = true;
+      typedStatus.classList.remove('error');
+      typedStatus.textContent = 'בודקים את התשובה… זה לוקח עד דקה.';
+      const { data, error } = await sendForCheck(supabase, work.id, null, text);
+      if (seq !== ctx.current()) return;
+      if (error) {
+        typedStatus.textContent = error;
+        typedStatus.classList.add('error');
+        sendTyped.disabled = false;
+        return;
+      }
+      drawWritten(data, back);
     });
 
     // Photographing with the phone (as in mathly): a request with a 4-digit code that the phone,
@@ -387,7 +432,7 @@ export function testScreens(ctx) {
         draw(now.data.state);
         if (now.data.state === 'received') {
           const fresh = await run(call('learn_written', { p_id: work.id }));
-          if (fresh && seq === ctx.current()) drawWritten(fresh);
+          if (fresh && seq === ctx.current()) drawWritten(fresh, back);
           return;
         }
         if (['failed', 'expired', 'superseded'].includes(now.data.state)) return;
@@ -399,11 +444,18 @@ export function testScreens(ctx) {
       unreadable: 'לא הצלחנו לקרוא את הצילום', needs_review: 'לא היה אפשר לבדוק בוודאות' };
 
     show(
-      backButton('לתוכנית', drawPlan),
+      backButton(back.label, back.go),
       el('section', { class: 'panel question' },
         el('div', { class: 'qhead' },
-          el('b', {}, work.is_proof ? '\u270D\uFE0F הוכחה' : '\u270D\uFE0F שאלה כתובה'),
-          el('span', { class: 'muted small' }, `${shortDate(work.day)} \u00B7 ${work.lesson || ''}`)),
+          el('b', {}, work.is_proof ? '\u270D\uFE0F הוכחה'
+            : `\u270D\uFE0F ${KIND[work.kind] ? `שאלה כתובה \u00B7 ${KIND[work.kind]}` : 'שאלה כתובה'}`),
+          el('span', { class: 'muted small' }, [work.day ? shortDate(work.day) : '', work.lesson || ''].filter(Boolean).join(' \u00B7 '))),
+        work.source
+          ? el('blockquote', { class: 'source' },
+            el('div', { class: 'small muted' }, '\uD83D\uDCDC קטע המקור'),
+            rich('div', 'qtext small', work.source),
+            work.source_note ? el('div', { class: 'muted small' }, work.source_note) : null)
+          : null,
         rich('div', 'qtext', work.question),
         drawing(work)),
       work.feedback
@@ -413,30 +465,37 @@ export function testScreens(ctx) {
           rich('p', '', work.feedback),
           work.next_step ? el('div', { class: 'mistake' }, el('div', { class: 'mname' }, 'הצעד הבא'), rich('div', 'tip', work.next_step)) : null,
           work.solution
-            ? el('details', {}, el('summary', {}, 'פתרון לדוגמה'), rich('div', 'qtext small', work.solution))
+            ? el('details', {}, el('summary', {}, history ? 'תשובה לדוגמה' : 'פתרון לדוגמה'), rich('div', 'qtext small', work.solution))
             : null)
         : null,
       work.checks_left > 0
         ? el('section', { class: 'panel' },
-          el('h3', {}, checked ? 'לשפר ולהגיש שוב' : 'לפתור ולשלוח'),
+          el('h3', {}, checked ? 'לשפר ולהגיש שוב' : (history ? 'לענות ולשלוח' : 'לפתור ולשלוח')),
           el('p', { class: 'muted small' },
-            work.is_proof
-              ? 'כתבו את ההוכחה על דף בטבלה של טענה ונימוק, צלמו אותה ושלחו לבדיקה.'
-              : 'פתרו על דף והראו את כל הדרך, צלמו את הפתרון ושלחו לבדיקה.',
+            history
+              ? 'כתבו תשובה מלאה, כמו בבחינה: עובדות (שמות, תאריכים, מושגים) והסבר. בשאלת מקור, היעזרו בקטע.'
+              : work.is_proof
+                ? 'כתבו את ההוכחה על דף בטבלה של טענה ונימוק, צלמו אותה ושלחו לבדיקה.'
+                : 'פתרו על דף והראו את כל הדרך, צלמו את הפתרון ושלחו לבדיקה.',
             ` אפשר לשלוח עוד ${work.checks_left} ${work.checks_left === 1 ? 'פעם' : 'פעמים'}.`),
-          phoneButton,
-          phoneBox,
-          el('details', { class: 'here' },
-            el('summary', {}, 'או לצלם במכשיר הזה'),
-            el('label', { class: 'photo' }, '\uD83D\uDCF7 לצלם את הפתרון', input),
-            preview,
-            send,
-            status))
+          ...(history
+            ? [typed, sendTyped, typedStatus,
+              el('details', { class: 'here' },
+                el('summary', {}, 'או לכתוב על דף ולצלם'),
+                phoneButton, phoneBox,
+                el('label', { class: 'photo' }, '\uD83D\uDCF7 לצלם במכשיר הזה', input),
+                preview, send, status)]
+            : [phoneButton, phoneBox,
+              el('details', { class: 'here' },
+                el('summary', {}, 'או לצלם במכשיר הזה'),
+                el('label', { class: 'photo' }, '\uD83D\uDCF7 לצלם את הפתרון', input),
+                preview, send, status)]))
         : el('p', { class: 'muted small center' }, 'השאלה הזו כבר נבדקה 3 פעמים.'),
-      el('button', { type: 'button', class: 'secondary', onclick: drawPlan }, 'חזרה לתוכנית'));
+      el('button', { type: 'button', class: 'secondary', onclick: back.go },
+        `חזרה ${back.label}`));
   }
 
-  return { card, drawPlan };
+  return { card, drawPlan, openTopicWritten };
 }
 
 // ---- The admin: set the path's test ---------------------------------------------------------------
