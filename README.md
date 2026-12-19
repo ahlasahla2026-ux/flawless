@@ -29,7 +29,8 @@ After signing in:
   and written questions (explain, describe, give an example, and source questions on 4 passages), typed and
   checked by AI with a history teacher's rubric. The plan: units 1–2 on Saturday 19.12, unit 3 on Sunday,
   unit 4 on Monday, a simulation and a written question on Tuesday. The content was written from general
-  historical knowledge after the exam's page list, not from the book's text.
+  historical knowledge after the exam's page list, not from the book's text; unit 1 (pp 95–100) was rewritten
+  from the book's own text in [`0017_history_unit1_book.sql`](supabase/migrations/0017_history_unit1_book.sql).
   Each written question has a coach: its command verbs marked, the question broken into numbered tasks with an
   opening sentence for each, source lines to mark and quote, and an answer outline on request. The AI check
   ticks each task, says what is missing, and gives one or two improvements.
