@@ -6,12 +6,15 @@ import {
 } from './ui.js';
 import { TYPES, typeOf, loadActivities, activityBody, activityLabel } from './activities.js';
 import { drawSchoolTab, openSchool } from './school.js';
+import { drawToday, hasDayItems } from './today.js';
 
 const TABS = [
   { id: 'requests', label: 'Requests' },
   { id: 'people', label: 'People' },
   { id: 'activities', label: 'Activities' },
   { id: 'school', label: 'School' },
+  // Only for an admin who is on activities of their own (a learning plan, say): their own day (today.js).
+  { id: 'today', label: 'My day' },
 ];
 
 export async function renderAdmin(view, supabase, me, isCurrent = () => true, startTab = null) {
@@ -19,24 +22,30 @@ export async function renderAdmin(view, supabase, me, isCurrent = () => true, st
   let data = null;
 
   async function load() {
-    const [members, activities, onActivity] = await Promise.all([
+    const [members, activities, onActivity, session] = await Promise.all([
       run(supabase.from('members')
         .select('user_id, email, full_name, avatar_url, message, status, requested_at, decided_at')
         .order('requested_at', { ascending: false })),
       loadActivities(supabase),
       run(supabase.from('activity_members').select('activity_id, user_id')),
+      supabase.auth.getSession(),
     ]);
     data = {
       members: members || [],
       activities: activities || [],
       onActivity: Array.isArray(onActivity) ? onActivity : [],
     };
+    // The activities this admin is on themselves, for the My day tab.
+    const myId = session?.data?.session?.user?.id;
+    const mine = new Set(data.onActivity.filter((r) => r.user_id === myId).map((r) => r.activity_id));
+    data.mine = data.activities.filter((a) => mine.has(a.id));
+    data.hasDay = hasDayItems(data.mine);
     data.approved = data.members
       .filter((m) => m.status === 'approved')
       .sort((a, b) => displayName(a).localeCompare(displayName(b)));
     data.pending = data.members.filter((m) => m.status === 'pending');
     data.declined = data.members.filter((m) => m.status === 'declined');
-    if (!tab) tab = data.pending.length ? 'requests' : 'people';
+    if (!tab || (tab === 'today' && !data.hasDay)) tab = data.pending.length ? 'requests' : 'people';
   }
 
   async function refresh() {
@@ -47,7 +56,7 @@ export async function renderAdmin(view, supabase, me, isCurrent = () => true, st
 
   function draw() {
     const tabs = el('nav', { class: 'tabs', role: 'tablist' },
-      TABS.map((t) => el('button', {
+      TABS.filter((t) => t.id !== 'today' || data.hasDay).map((t) => el('button', {
         type: 'button', role: 'tab', 'aria-selected': String(t.id === tab),
         onclick: () => { tab = t.id; draw(); window.scrollTo({ top: 0 }); },
       }, t.label, t.id === 'requests' && data.pending.length
@@ -59,6 +68,8 @@ export async function renderAdmin(view, supabase, me, isCurrent = () => true, st
       activities: drawActivities,
       school: () => drawSchoolTab(data, me, (m) => openSchool(view, supabase, m,
         () => renderAdmin(view, supabase, me, isCurrent, 'school'))),
+      today: () => drawToday(supabase, data.mine, (a, start) => typeOf(a).open(view, supabase, a,
+        { onBack: () => renderAdmin(view, supabase, me, isCurrent, 'today'), isAdmin: true, start })),
     }[tab]();
 
     view.replaceChildren(tabs, body);

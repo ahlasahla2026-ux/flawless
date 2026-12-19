@@ -416,3 +416,24 @@ ul.mini li:first-child { border-top: 0; }
 .learn ul.checklist .tick { flex: 0 0 20px; font-weight: 700; }
 .learn ul.checklist li.ok .tick { color: var(--ok); }
 .learn ul.checklist li.miss .tick { color: var(--bad, #c0392b); }
+
+/* "היום שלי": the learner's home (today.js) */
+.myday h2 { margin-bottom: 2px; }
+.myday .dsum { margin: 0 0 8px; }
+.myday .dcard { padding: 12px 0; border-top: 1px solid var(--line); display: grid; gap: 6px; }
+.myday .dcard:first-of-type { border-top: 0; }
+.myday .dcard.clear { opacity: .85; }
+.myday .dcard p { margin: 0; }
+.myday .dhead { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.myday .dname { font-weight: 700; font-size: 1.05rem; overflow-wrap: anywhere; }
+.myday button.dname { width: auto; min-height: 0; padding: 0; background: none; border: 0; color: inherit; text-align: start; cursor: pointer; }
+.myday .dwhen { font-size: .85rem; font-weight: 600; white-space: nowrap; padding: 2px 9px; border-radius: 999px; background: var(--accent-soft); }
+.myday .dwhen.soon { background: rgba(194,65,45,.12); color: var(--bad); }
+.myday .small { font-size: .88rem; }
+.myday .ok { color: var(--ok); font-weight: 600; }
+.myday .dbtns { display: flex; flex-wrap: wrap; gap: 8px; }
+.myday .dbtns button { width: auto; flex: 0 1 auto; }
+.myday .dgaps { list-style: none; margin: 2px 0 0; padding: 8px 10px; border-radius: 10px; background: rgba(230,150,30,.13); display: grid; gap: 6px; }
+.myday .dgaps li { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: .9rem; }
+.myday .dgaps li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.myday .dgaps button { width: auto; flex: 0 0 auto; }

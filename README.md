@@ -36,6 +36,13 @@ After signing in:
   Each written question has a coach: its command verbs marked, the question broken into numbered tasks with an
   opening sentence for each, source lines to mark and quote, and an answer outline on request. The AI check
   ticks each task, says what is missing, and gives one or two improvements.
+- **היום שלי (My day)**: someone on a learning path lands on one Hebrew screen with everything left for today, from
+  every activity that has something to do: per path, today's step (rounds, a practice test or a simulation, the
+  written question) and the gaps (plan days not finished, a written answer below 100 to improve, mistakes waiting
+  for review), with the days to the test; plus a trip or tournament that is on today. Paths with the nearest test
+  come first, then the ones furthest behind. One tap opens the path right at that step. It reads the same
+  `learn_test_card` and `learn_map` as the path's own screens, so a new learning path shows up by itself
+  (`today.js`). An admin who is on activities of their own gets it as a **My day** tab.
 - **Everyone else** first sees a **Join flawless** screen. Their request shows up in the admin's
   Requests tab. Once approved, they see the activities they're on, and nothing else.
 

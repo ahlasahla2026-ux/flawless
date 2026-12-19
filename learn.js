@@ -17,7 +17,10 @@ import { startTiming } from './timer.js';
 
 const STATE_ICON = { mastered: '\uD83D\uDC51', learning: '\u25D0', not_started: '\u25CB' };
 
-export function openPath(view, supabase, pathId, onBack) {
+// start (optional) opens a step straight away, from the learner's home (today.js):
+// { go: 'skill', skill } | { go: 'review' } | { go: 'written', day } | { go: 'attempt', id }
+// | { go: 'plan' } | { go: 'practice' | 'simulation', test }. Back from it leads to the map.
+export function openPath(view, supabase, pathId, onBack, start = null) {
   const call = (name, args = {}) => supabase.rpc(name, { p_path: pathId, ...args });
   let drawSeq = 0; // a slower, older draw must not paint over a newer one
 
@@ -309,5 +312,15 @@ export function openPath(view, supabase, pathId, onBack) {
 
   const tests = testScreens({ view, call, show, load, backButton, pathId, bump: () => ++drawSeq, current: () => drawSeq,
                                drawMap, drawSkill, mistakeBox, supabase });
-  drawMap();
+
+  function jump(s) {
+    if (s.go === 'skill' && s.skill) return drawSkill(s.skill);
+    if (s.go === 'review') return drawReview();
+    if (s.go === 'written' && s.day) return tests.openWritten(s.day);
+    if (s.go === 'attempt' && s.id) return tests.openAttempt(s.id);
+    if (s.go === 'plan') return tests.drawPlan();
+    if ((s.go === 'practice' || s.go === 'simulation') && s.test) return tests.goStep(s.test, { kind: s.go });
+    return drawMap();
+  }
+  if (start) jump(start); else drawMap();
 }

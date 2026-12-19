@@ -44,7 +44,7 @@ export const TYPES = {
     openLabel: 'Open this path and practise',
     // A path with an exercise bank opens for practice (learn.js). A plain one has nothing to open yet.
     canOpen: (a) => !!a.bank,
-    open: (view, supabase, a, ctx) => openPath(view, supabase, a.id, ctx.onBack),
+    open: (view, supabase, a, ctx) => openPath(view, supabase, a.id, ctx.onBack, ctx.start),
     adminExtras: (a, supabase, done) => (a.bank
       ? [{ label: '\uD83D\uDCC5 Test date and plan', onClick: () => openTestSettings(supabase, a.id, done) }]
       : []),

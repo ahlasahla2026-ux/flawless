@@ -636,7 +636,7 @@ export function testScreens(ctx) {
         `חזרה ${back.label}`));
   }
 
-  return { card, drawPlan, openTopicWritten };
+  return { card, drawPlan, openTopicWritten, openWritten, openAttempt, goStep };
 }
 
 // ---- The admin: set the path's test ---------------------------------------------------------------

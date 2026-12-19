@@ -4,6 +4,7 @@
 // - approved: their own activities (trips, learning paths, ...)
 import { el, run, toast, tapRow } from './ui.js';
 import { loadActivities, activityBody, typeOf } from './activities.js';
+import { drawToday, hasDayItems } from './today.js';
 
 export function renderJoin(view, supabase, me, refresh) {
   const declined = me.status === 'declined';
@@ -53,6 +54,8 @@ export async function renderMemberHome(view, supabase, isCurrent = () => true) {
   const activities = await loadActivities(supabase);
   if (!isCurrent()) return;
   const back = () => renderMemberHome(view, supabase, isCurrent);
+  // From "today" (today.js): open the activity, straight at a step when there is one.
+  const openAt = (a, start) => typeOf(a).open(view, supabase, a, { onBack: back, isAdmin: false, start });
 
   const row = (a) => {
     const t = typeOf(a);
@@ -62,6 +65,7 @@ export async function renderMemberHome(view, supabase, isCurrent = () => true) {
   };
 
   view.replaceChildren(
+    activities && hasDayItems(activities) ? drawToday(supabase, activities, openAt) : '',
     el('section', { class: 'panel' },
       el('h2', {}, 'Your activities'),
       activities && activities.length

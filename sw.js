@@ -12,7 +12,7 @@
 //   always go straight to the network, so sign-in and data are never stale.
 // - It also shows phone notifications (score changes) sent by the edge
 //   function notify-score, and opens the app when one is tapped.
-const CACHE = 'flawless-v3';
+const CACHE = 'flawless-v4';
 
 // The app shell, saved at install time so the app opens offline.
 const SHELL = [
@@ -32,6 +32,7 @@ const SHELL = [
   '/phone.js',
   '/timer.js',
   '/school.js',
+  '/today.js',
   '/push.js',
   '/math.js',
   '/math-tex.js',
