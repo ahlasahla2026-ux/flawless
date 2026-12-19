@@ -26,6 +26,65 @@ function readinessBar(r) {
       r.next ? el('div', { class: 'muted small' }, `עוד ${r.next.left} נקודות ל"${r.next.name}"`) : null));
 }
 
+// ---- The History answer coach (0015): the question's command verbs, its tasks, opening sentences ----
+
+// Command verbs and source phrases in a History question, longest first so "הביאו שתי דוגמאות" wins.
+const VERB_TIP = [
+  ['על פי המקור', 'היעזרו בקטע: צטטו או הפנו למשפט מדויק ממנו.'],
+  ['על פי הנתונים', 'קחו מספרים ושנים מהנתונים, וכתבו אותם בתשובה.'],
+  ['על פי מה שלמדתם', 'הוסיפו עובדה מהספר שאינה כתובה בקטע.'],
+  ['על פי ידיעותיכם', 'הוסיפו עובדה מהספר שאינה כתובה בקטע.'],
+  ['הביאו שתי דוגמאות', 'שתי דוגמאות נפרדות, כל אחת עם פרט מוחשי (שם, תאריך, חוק).'],
+  ['הביאו דוגמה', 'דוגמה מוחשית אחת, עם פרט (שם, תאריך, חוק), ומשפט שקושר אותה לשאלה.'],
+  ['הביאו', 'כמה שנדרש, ולכל אחד פרט מוחשי.'],
+  ['הסבירו', 'סיבה ותוצאה או קשר: מה קרה, ולמה. מילים שעוזרות: "משום ש...", "ולכן...".'],
+  ['תארו', 'פרטים: מי, מה, מתי ואיפה, בסדר ברור.'],
+  ['ציינו', 'לכתוב בקצרה ובדיוק, בלי להרחיב.'],
+  ['נמקו', 'לתת סיבה, ולבסס אותה בעובדה או בציטוט.'],
+  ['השוו', 'מה דומה ומה שונה, לפי אותו קנה מידה.'],
+  ['הציגו', 'להציג את העובדות בבירור ובסדר.'],
+  ['בססו', 'לתמוך בטענה בעובדה או בציטוט.'],
+  ['התייחסו ל', 'לכתוב חלק נפרד על כל אחד מהנושאים שנזכרו.'],
+];
+const VERB_RE = new RegExp(`(${VERB_TIP.map(([v]) => v).join('|')})`, 'g');
+
+// The question with its command verbs marked.
+function markedQuestion(text) {
+  return el('div', { class: 'qtext' },
+    text.split(VERB_RE).map((part, i) => (i % 2 ? el('mark', { class: 'verb' }, part) : part)));
+}
+
+// What each verb in the question asks for, once per verb.
+function verbTips(text) {
+  const seen = new Set((text.match(VERB_RE) || []));
+  return VERB_TIP.filter(([v]) => seen.has(v));
+}
+
+// A source passage in sentences, to mark the ones that answer the tasks.
+const sentencesOf = (text) => text.split(/\n+/).flatMap((line) => line.match(/[^.!?]+[.!?]+["'״׳]?|[^.!?]+$/g) || [])
+  .map((s) => s.trim()).filter(Boolean);
+
+// Puts text at the cursor (on a line of its own) and keeps the cursor after it.
+function insertAt(area, text) {
+  const start = area.selectionStart ?? area.value.length;
+  const end = area.selectionEnd ?? area.value.length;
+  const before = area.value.slice(0, start);
+  const pad = before && !before.endsWith('\n') ? '\n' : '';
+  area.value = `${before}${pad}${text}${area.value.slice(end)}`;
+  const at = before.length + pad.length + text.length;
+  area.focus();
+  area.setSelectionRange(at, at);
+}
+
+// The answer's outline: a part per task, each opening with its sentence.
+function outline(tasks) {
+  return tasks.map((t, i) => [
+    `${i + 1}. ${t.lead}`,
+    t.quote && !t.lead.includes('"') ? '   (ציטוט מהמקור: "...")' : null,
+    t.know ? '   (ידע מהספר: ...)' : null,
+  ].filter(Boolean).join('\n')).join('\n\n');
+}
+
 export function testScreens(ctx) {
   const { view, call, show, load, backButton, drawMap, drawSkill, mistakeBox, supabase } = ctx;
 
@@ -407,6 +466,44 @@ export function testScreens(ctx) {
       drawWritten(data, back);
     });
 
+    // The coach for a History question: the tasks first, then the source to mark, an outline on request.
+    const tasks = history ? (work.coach?.tasks || []) : [];
+    const coaching = tasks.length > 0 && work.checks_left > 0;
+    const taskList = tasks.length
+      ? el('ol', { class: 'tasks' }, tasks.map((t) => el('li', {},
+        el('div', {}, el('b', { class: 'verb' }, t.v), ' ', t.t,
+          t.quote ? el('span', { class: 'tag' }, '\uD83D\uDCDC ציטוט מהמקור') : null,
+          t.know ? el('span', { class: 'tag' }, '\uD83D\uDCD8 ידע מהספר') : null),
+        el('div', { class: 'lead' },
+          el('span', { class: 'muted small' }, 'פתיחה מוצעת: '), el('span', {}, t.lead),
+          coaching ? el('button', { type: 'button', class: 'link small', onclick: () => insertAt(typed, t.lead) }, 'להתחיל כך') : null))))
+      : null;
+    const tips = tasks.length ? verbTips(work.question) : [];
+
+    const marked = new Set();
+    const addQuotes = el('button', { type: 'button', class: 'secondary small', disabled: true }, 'להכניס את המסומן לתשובה כציטוט');
+    const sourceLines = work.source && tasks.length
+      ? sentencesOf(work.source).map((line) => el('span', { class: 'sline', role: 'button', tabindex: '0', 'aria-pressed': 'false',
+        onclick: (e) => toggleLine(e.currentTarget, line),
+        onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleLine(e.currentTarget, line); } } }, line, ' '))
+      : [];
+    function toggleLine(node, line) {
+      if (marked.has(line)) marked.delete(line); else marked.add(line);
+      node.classList.toggle('on', marked.has(line));
+      node.setAttribute('aria-pressed', String(marked.has(line)));
+      addQuotes.disabled = marked.size === 0;
+    }
+    addQuotes.addEventListener('click', () => {
+      const quotes = sourceLines.filter((n) => n.classList.contains('on')).map((n) => `"${n.textContent.trim()}"`);
+      if (quotes.length) insertAt(typed, `על פי המקור, ${quotes.join(' ')}`);
+    });
+    const outlineButton = el('button', { type: 'button', class: 'secondary' }, '\uD83E\uDDF1 שלד לתשובה');
+    outlineButton.addEventListener('click', () => {
+      insertAt(typed, outline(tasks));
+      typed.setSelectionRange(0, 0);
+      typed.scrollIntoView({ block: 'center' });
+    });
+
     // Photographing with the phone (as in mathly): a request with a 4-digit code that the phone,
     // signed in to the same account, picks up (phone.js). This screen waits for the grade.
     const phoneBox = el('div', { class: 'phonebox', 'aria-live': 'polite' });
@@ -450,19 +547,48 @@ export function testScreens(ctx) {
           el('b', {}, work.is_proof ? '\u270D\uFE0F הוכחה'
             : `\u270D\uFE0F ${KIND[work.kind] ? `שאלה כתובה \u00B7 ${KIND[work.kind]}` : 'שאלה כתובה'}`),
           el('span', { class: 'muted small' }, [work.day ? shortDate(work.day) : '', work.lesson || ''].filter(Boolean).join(' \u00B7 '))),
-        work.source
-          ? el('blockquote', { class: 'source' },
-            el('div', { class: 'small muted' }, '\uD83D\uDCDC קטע המקור'),
-            rich('div', 'qtext small', work.source),
-            work.source_note ? el('div', { class: 'muted small' }, work.source_note) : null)
-          : null,
-        rich('div', 'qtext', work.question),
+        tasks.length
+          ? [markedQuestion(work.question),
+            el('h4', { class: 'tasks-title' }, 'מה השאלה מבקשת'),
+            taskList,
+            tips.length
+              ? el('details', { class: 'here' }, el('summary', {}, 'מה דורשות מילות ההוראה'),
+                el('ul', { class: 'small' }, tips.map(([v, tip]) => el('li', {}, el('b', {}, v), ': ', tip))))
+              : null]
+          : [work.source
+            ? el('blockquote', { class: 'source' },
+              el('div', { class: 'small muted' }, '\uD83D\uDCDC קטע המקור'),
+              rich('div', 'qtext small', work.source),
+              work.source_note ? el('div', { class: 'muted small' }, work.source_note) : null)
+            : null,
+          rich('div', 'qtext', work.question)],
         drawing(work)),
+      tasks.length && work.source
+        ? el('section', { class: 'panel' },
+          el('h3', {}, '\uD83D\uDCDC קטע המקור'),
+          el('p', { class: 'muted small' }, coaching
+            ? 'קראו קודם את המשימות למעלה, ורק אז את הקטע. סמנו את המשפטים שעונים על המשימות, והכניסו אותם לתשובה כציטוט.'
+            : 'הקטע שהשאלה עוסקת בו.'),
+          el('blockquote', { class: 'source marking' }, sourceLines),
+          work.source_note ? el('div', { class: 'muted small' }, work.source_note) : null,
+          coaching ? addQuotes : null)
+        : null,
       work.feedback
         ? el('section', { class: 'panel' },
           checked ? el('p', { class: 'grade' }, String(work.grade)) : null,
           el('p', { class: 'verdict' }, verdictText[work.verdict] || ''),
+          work.review?.checklist?.length
+            ? el('div', { class: 'review' },
+              el('h4', {}, 'בדיקה מול המשימות'),
+              el('ul', { class: 'checklist' }, work.review.checklist.map((item) => el('li', { class: item.done ? 'ok' : 'miss' },
+                el('span', { class: 'tick', 'aria-label': item.done ? 'בוצע' : 'חסר' }, item.done ? '\u2714' : '\u2718'),
+                el('div', {}, el('b', {}, item.task), item.note ? el('div', { class: 'small muted' }, item.note) : null)))))
+            : null,
           rich('p', '', work.feedback),
+          work.review?.improvements?.length
+            ? el('div', { class: 'mistake' }, el('div', { class: 'mname' }, 'איך לשפר'),
+              el('ul', { class: 'small' }, work.review.improvements.map((tip) => el('li', {}, tip))))
+            : null,
           work.next_step ? el('div', { class: 'mistake' }, el('div', { class: 'mname' }, 'הצעד הבא'), rich('div', 'tip', work.next_step)) : null,
           work.solution
             ? el('details', {}, el('summary', {}, history ? 'תשובה לדוגמה' : 'פתרון לדוגמה'), rich('div', 'qtext small', work.solution))
@@ -479,7 +605,11 @@ export function testScreens(ctx) {
                 : 'פתרו על דף והראו את כל הדרך, צלמו את הפתרון ושלחו לבדיקה.',
             ` אפשר לשלוח עוד ${work.checks_left} ${work.checks_left === 1 ? 'פעם' : 'פעמים'}.`),
           ...(history
-            ? [typed, sendTyped, typedStatus,
+            ? [tasks.length
+              ? el('p', { class: 'muted small' }, 'כתבו חלק לכל משימה, לפי הסדר, וכל חלק פותח במשפט שעונה ישר על המשימה. לא בטוחים איך להתחיל? בקשו שלד לתשובה, ומלאו אותו.')
+              : null,
+            tasks.length ? outlineButton : null,
+            typed, sendTyped, typedStatus,
               el('details', { class: 'here' },
                 el('summary', {}, 'או לכתוב על דף ולצלם'),
                 phoneButton, phoneBox,

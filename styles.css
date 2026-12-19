@@ -396,3 +396,22 @@ ul.mini li:first-child { border-top: 0; }
 .learn .skill-head > button.small { margin: 2px 0 8px; }
 .learn blockquote.source { margin: 8px 0 12px; padding: 10px 14px; border-inline-start: 4px solid var(--accent, #888); background: var(--accent-soft); border-radius: 10px; }
 .learn textarea.typed { min-height: 160px; line-height: 1.6; }
+
+/* The History answer coach (testplan.js) */
+.learn mark.verb { background: var(--accent-soft); color: inherit; border-radius: 4px; padding: 0 3px; font-weight: 700; }
+.learn h4.tasks-title { margin: 14px 0 4px; font-size: .95rem; }
+.learn ol.tasks { margin: 0; padding-inline-start: 22px; }
+.learn ol.tasks li { margin: 8px 0; }
+.learn ol.tasks .verb { color: var(--accent, inherit); }
+.learn ol.tasks .tag { display: inline-block; margin-inline-start: 6px; font-size: .78rem; padding: 0 6px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); }
+.learn ol.tasks .lead { margin-top: 2px; font-size: .9rem; }
+.learn button.link { background: none; border: 0; padding: 0 4px; color: var(--accent, inherit); text-decoration: underline; width: auto; min-height: 0; cursor: pointer; }
+.learn blockquote.marking .sline { cursor: pointer; border-radius: 4px; line-height: 1.8; }
+.learn blockquote.marking .sline:hover { background: var(--line); }
+.learn blockquote.marking .sline.on { background: #ffe58a; color: #222; }
+.learn .review h4 { margin: 10px 0 4px; font-size: .95rem; }
+.learn ul.checklist { list-style: none; margin: 0 0 10px; padding: 0; }
+.learn ul.checklist li { display: flex; gap: 8px; align-items: flex-start; margin: 6px 0; }
+.learn ul.checklist .tick { flex: 0 0 20px; font-weight: 700; }
+.learn ul.checklist li.ok .tick { color: var(--ok); }
+.learn ul.checklist li.miss .tick { color: var(--bad, #c0392b); }
