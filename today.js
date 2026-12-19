@@ -174,7 +174,7 @@ export function drawToday(supabase, activities, onOpen) {
         : '\uD83C\uDF89 אין עוד משימות להיום. כל הכבוד!'),
       ...shown.map((p) => pathCard(p, onOpen)),
       ...events.map((a) => eventCard(a, onOpen)),
-      failed.length ? el('p', { class: 'muted small' }, `לא הצלחנו לטעון: ${failed.map((r) => r.a.name).join(', ')}`) : null);
+      failed.length ? el('p', { class: 'muted small' }, `לא הצלחנו לטעון: ${failed.map((r) => r.a.name).join(', ')}`) : '');
   });
   return panel;
 }
