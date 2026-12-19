@@ -3,7 +3,9 @@
 // Everyone on the activity sees it, and the page reads the matches again every
 // 30 seconds while it is open. The admin taps a match to record its score;
 // the database moves the winner and the loser on to their next matches.
+// Anyone on it can turn on phone notifications for score changes (push.js).
 import { el, run, toast, openSheet } from './ui.js';
+import { pushSupport, pushIsOn, turnPushOn, turnPushOff, announceScore } from './push.js';
 
 const REFRESH_MS = 30000;
 const timeFmt = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
@@ -66,6 +68,40 @@ export function openTournament(view, supabase, act, { onBack, isAdmin = false } 
   let lastRead = null;
   let timer = null;
   const root = el('div', { class: 'tourn' });
+  const notifyBar = el('div', { class: 'tr-notify' });
+  drawNotify();
+
+  // "Turn on score notifications", or why this phone can't have them.
+  async function drawNotify(state) {
+    const support = pushSupport();
+    if (!support.ok) {
+      const why = {
+        'ios-install': 'Score notifications on iPhone: add flawless to your home screen (Share, then Add to Home Screen), open it from there, and turn them on here. Needs iOS 16.4 or later.',
+        'ios-old': 'Score notifications need iOS 16.4 or later. Update the iPhone, then open flawless from the home screen.',
+        blocked: 'Notifications are blocked for flawless on this phone. Allow them in the browser\u2019s site settings (or the phone\u2019s Settings), then come back here.',
+        unsupported: 'This browser can\u2019t show notifications. On Android use Chrome; on iPhone use the app from the home screen.',
+      }[support.why];
+      notifyBar.replaceChildren(el('p', { class: 'tr-notify-hint' }, '\uD83D\uDD14 ', why));
+      return;
+    }
+    const on = state ?? await pushIsOn(supabase, act.id).catch(() => false);
+    const btn = el('button', {
+      type: 'button', class: `tr-notify-btn${on ? ' on' : ''}`,
+      onclick: async () => {
+        btn.disabled = true;
+        try {
+          if (on) { await turnPushOff(supabase, act.id); toast('Notifications off for this tournament'); drawNotify(false); }
+          else { await turnPushOn(supabase, act.id); toast('Notifications on: you\u2019ll hear about every score change'); drawNotify(true); }
+        } catch (e) {
+          btn.disabled = false;
+          if (e?.message === 'blocked') { drawNotify(); return; }
+          toast(e?.message === 'not-allowed' ? 'Notifications weren\u2019t allowed' : 'Couldn\u2019t change notifications. Try again.', true);
+        }
+      },
+    }, on ? '\uD83D\uDD14 Score notifications are on \u00b7 Turn off' : '\uD83D\uDD14 Turn on score notifications');
+    notifyBar.replaceChildren(btn,
+      on ? null : el('p', { class: 'tr-notify-hint' }, 'A notification on this phone each time a score changes.'));
+  }
 
   async function load() {
     const [a, d, ms] = await Promise.all([
@@ -195,6 +231,7 @@ export function openTournament(view, supabase, act, { onBack, isAdmin = false } 
     const lastChange = matches.reduce((t, m) => (m.updated_at > t ? m.updated_at : t), '');
     root.replaceChildren(
       header(),
+      notifyBar,
       focusCard(),
       rounds.length ? tabs : null,
       inRound.length
@@ -248,7 +285,12 @@ export function openTournament(view, supabase, act, { onBack, isAdmin = false } 
           .update({ games, status, court: court.value.trim() || null, winner: null })
           .eq('id', m.id), 'Saved');
         save.disabled = false;
-        if (ok) { close(); if (await load()) draw(); }
+        if (ok) {
+          close();
+          if (await load()) draw();
+          const sent = await announceScore(supabase, m.id);
+          if (sent?.sent) toast(`Saved \u00b7 sent to ${sent.sent} phone${sent.sent === 1 ? '' : 's'}`);
+        }
       },
     },
       el('p', { class: 'muted', dir: 'auto' }, `${m.p1 || 'To be decided'}  vs  ${m.p2 || 'To be decided'}`),

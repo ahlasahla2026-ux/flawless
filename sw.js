@@ -10,7 +10,9 @@
 // - Nothing else is touched: no /api/ calls (the Supabase settings), no
 //   Supabase calls (sign-in, data, photos), nothing that isn't a GET. Those
 //   always go straight to the network, so sign-in and data are never stale.
-const CACHE = 'flawless-v2';
+// - It also shows phone notifications (score changes) sent by the edge
+//   function notify-score, and opens the app when one is tapped.
+const CACHE = 'flawless-v3';
 
 // The app shell, saved at install time so the app opens offline.
 const SHELL = [
@@ -30,6 +32,7 @@ const SHELL = [
   '/phone.js',
   '/timer.js',
   '/school.js',
+  '/push.js',
   '/math.js',
   '/math-tex.js',
   '/figures.js',
@@ -110,3 +113,29 @@ async function cacheFirst(req) {
   if (res.ok) cache.put(req, res.clone());
   return res;
 }
+
+// A notification from notify-score: { title, body, tag, url }.
+self.addEventListener('push', (event) => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; } catch { data = { title: event.data?.text() }; }
+  const title = data.title || 'flawless';
+  event.waitUntil(self.registration.showNotification(title, {
+    body: data.body || '',
+    tag: data.tag || undefined,          // the newest score for a match replaces the older one
+    renotify: !!data.tag,                // ...and still buzzes the phone
+    icon: '/icons/icon-192.png',
+    badge: '/icons/favicon.png',
+    data: { url: typeof data.url === 'string' && data.url.startsWith('/') ? data.url : '/' },
+  }));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const url = new URL(event.notification.data?.url || '/', self.location.origin).href;
+  event.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const open = wins.find((w) => new URL(w.url).origin === self.location.origin);
+    if (open) return open.focus();
+    return self.clients.openWindow(url);
+  })());
+});

@@ -381,3 +381,8 @@ ul.mini li:first-child { border-top: 0; }
   .stats { grid-template-columns: 1fr 1fr; }
   .stats .stat:last-child { grid-column: span 2; }
 }
+.tr-notify { margin: 12px 0 0; }
+.tr-notify-btn { width: 100% !important; background: rgba(255,255,255,.08); color: var(--t-fg); font-weight: 600;
+                 border-radius: 12px; padding: 10px 12px; }
+.tr-notify-btn.on { background: rgba(74,222,128,.12); color: var(--t-win); }
+.tr-notify-hint { color: var(--t-mute); font-size: .8rem; margin: 6px 4px 0; }

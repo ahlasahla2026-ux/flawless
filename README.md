@@ -203,6 +203,24 @@ The service worker (`sw.js`) only keeps the app's own files, so the app opens wi
 that it's offline. It always loads the newest files when online, and it never keeps sign-in, `/api/` or Supabase
 data. To change what it keeps, change `sw.js` and the name `flawless-v1` in it.
 
+## Score notifications on a phone
+
+On a tournament screen, **Turn on score notifications** makes that phone get a notification each time the admin
+saves a new score for a match (Web Push: `push.js`, `sw.js`, `supabase/functions/notify-score`,
+`supabase/migrations/0012_push_notifications.sql`).
+
+- **Android:** works in Chrome (or Edge, Samsung Internet, Firefox), in the browser or the installed app. Tap the
+  button, then **Allow**.
+- **iPhone / iPad:** needs iOS 16.4 or later and only works in the installed app: add flawless to the home screen
+  (above), open it from there, open the tournament, tap the button, then **Allow**.
+- If notifications were blocked, allow them again in the browser's site settings (Android) or
+  **Settings > Notifications > flawless** (iPhone).
+
+The admin's page calls `notify-score` after each save. It sends only when the score or state changed, only to
+people who can still open the tournament, and deletes phones the push service says are gone. The app's key pair
+is made by `notify-score` on its first call and kept in `public.push_keys`, which no page can read; there are no
+secrets to set.
+
 The icons are drawn by `tools/icons.py` (needs Python with Pillow): `python3 tools/icons.py icons`.
 
 ## Who can do what (enforced in the database)
