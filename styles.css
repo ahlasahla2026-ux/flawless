@@ -223,3 +223,49 @@ dialog.sheet::backdrop { background: rgba(0,0,0,.45); }
                           border-radius: 18px 18px 0 0; padding: 18px 18px max(18px, env(safe-area-inset-bottom)); display: grid; gap: 10px; }
 @media (min-width: 640px) { .photo-window { align-items: center; } .photo-window .pw-sheet { border-radius: 18px; } }
 .photo-window .busy { opacity: .6; pointer-events: none; }
+
+/* Activities (activities.js): one list, an icon per type */
+.item .aicon { flex: 0 0 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; font-size: 1.3rem;
+               background: var(--accent-soft); }
+.item .aicon.t-trip { background: rgba(14,165,233,.16); }
+.item .aicon.t-learning_path { background: rgba(245,158,11,.18); }
+.segmented { display: flex; gap: 6px; margin-bottom: 12px; }
+.segmented button { flex: 1; min-height: 42px; background: transparent; color: inherit; border: 1px solid var(--line); font-weight: 500; }
+.segmented button[aria-checked="true"] { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
+select { width: 100%; border: 1px solid var(--line); background: var(--card); color: inherit; padding: 12px 14px; margin-bottom: 10px;
+         border-radius: 12px; font: inherit; }
+
+/* A trip (trip.js): a sky-coloured header with the countdown, then a card per day */
+.trip .back { margin-bottom: 12px; }
+.trip-hero { position: relative; border-radius: 20px; padding: 20px; color: #fff; margin-bottom: 14px;
+             background: linear-gradient(135deg, #0ea5e9 0%, #2563eb 55%, #7c3aed 100%); box-shadow: 0 6px 18px rgba(37,99,235,.25); }
+.trip-hero h2 { margin: 10px 0 4px; font-size: 1.6rem; overflow-wrap: anywhere; }
+.thero-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.thero-icon { font-size: 2rem; }
+.tpill { padding: 5px 12px; border-radius: 999px; background: rgba(255,255,255,.22); font-weight: 700; font-size: .9rem; white-space: nowrap; }
+.tpill.during { background: #fff; color: #2563eb; }
+.tpill.after { background: rgba(0,0,0,.2); }
+.thero-where { font-weight: 600; overflow-wrap: anywhere; }
+.thero-dates { opacity: .9; font-size: .92rem; margin-top: 2px; }
+.thero-notes { margin: 12px 0 0; padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,.16); white-space: pre-wrap; overflow-wrap: anywhere; }
+.trip-hero .thero-edit { width: auto; margin-top: 14px; color: #fff; border-color: rgba(255,255,255,.6); }
+.tday { padding: 14px 16px; }
+.tday.today { box-shadow: 0 0 0 2px var(--accent); }
+.tday-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.tday-head button { width: auto; flex: 0 0 auto; }
+.tday-num { font-weight: 700; }
+.tday-date { font-size: .85rem; color: var(--muted); }
+.tnow { margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: var(--accent); color: #fff; font-size: .75rem; }
+.tempty { margin: 8px 0 0; color: var(--muted); font-size: .9rem; }
+.tlist { list-style: none; margin: 8px 0 0; padding: 0 0 0 4px; border-left: 2px solid rgba(14,165,233,.45); }
+.titem { position: relative; display: flex; gap: 12px; padding: 8px 0 8px 12px; }
+.titem::before { content: ""; position: absolute; left: -7px; top: 15px; width: 10px; height: 10px; border-radius: 50%;
+                 background: #0ea5e9; border: 2px solid var(--card); }
+.titem.tap { cursor: pointer; border-radius: 10px; }
+.titem.tap:hover { background: var(--accent-soft); }
+.ttime { flex: 0 0 44px; font-weight: 700; font-variant-numeric: tabular-nums; color: #0284c7; }
+.tbody { flex: 1; min-width: 0; }
+.ttitle { font-weight: 600; overflow-wrap: anywhere; }
+.tplace { display: inline-block; font-size: .88rem; color: var(--accent); text-decoration: none; overflow-wrap: anywhere; }
+.tnotes { font-size: .88rem; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (prefers-color-scheme: dark) { .ttime { color: #7dd3fc; } }
