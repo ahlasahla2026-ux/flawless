@@ -348,3 +348,36 @@ select { width: 100%; border: 1px solid var(--line); background: var(--card); co
 #code-form { margin-top: 14px; }
 #code-form p { font-size: .85rem; margin: 0 0 8px; }
 #code { letter-spacing: .3em; text-align: center; font-size: 1.15rem; }
+
+/* ---- School dashboard (school.js) ---------------------------------------- */
+.school .small { font-size: .85rem; }
+.school-top { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+.school-hero { display: flex; align-items: center; gap: 14px; }
+.school-hero h2 { margin: 0 0 2px; }
+.school-hero p { margin: 0; }
+.subj-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.subj-head h3 { margin: 0; font-size: 1.1rem; }
+.subj h4 { font-size: .92rem; margin: 18px 0 8px; }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px; }
+.stat { background: var(--accent-soft); border-radius: 12px; padding: 10px 12px; min-width: 0; }
+.stat-label { font-size: .76rem; color: var(--muted); }
+.stat-value { font-size: 1.35rem; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.stat-sub { font-size: .78rem; color: var(--muted); }
+.testline { margin: 14px 0 0; }
+.week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; align-items: end; }
+.wday { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.wmin { font-size: .74rem; color: var(--muted); min-height: 1em; }
+.wtrack { width: 100%; max-width: 30px; height: 70px; border-radius: 8px; background: var(--line);
+          display: flex; align-items: flex-end; overflow: hidden; }
+.wbar { width: 100%; background: var(--accent); border-radius: 8px; min-height: 0; }
+.wlabel { font-size: .8rem; font-weight: 600; }
+.wans { font-size: .74rem; color: var(--muted); }
+.wday.missed .wlabel { color: var(--bad); }
+.wday.missed .wtrack { box-shadow: inset 0 0 0 2px var(--bad); }
+ul.mini { list-style: none; padding: 0; margin: 0; }
+ul.mini li { padding: 7px 0; border-top: 1px solid var(--line); font-size: .92rem; }
+ul.mini li:first-child { border-top: 0; }
+@media (max-width: 420px) {
+  .stats { grid-template-columns: 1fr 1fr; }
+  .stats .stat:last-child { grid-column: span 2; }
+}

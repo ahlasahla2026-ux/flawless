@@ -5,15 +5,17 @@ import {
   el, run, toast, avatar, displayName, fmtTime, openSheet, tapRow,
 } from './ui.js';
 import { TYPES, typeOf, loadActivities, activityBody, activityLabel } from './activities.js';
+import { drawSchoolTab, openSchool } from './school.js';
 
 const TABS = [
   { id: 'requests', label: 'Requests' },
   { id: 'people', label: 'People' },
   { id: 'activities', label: 'Activities' },
+  { id: 'school', label: 'School' },
 ];
 
-export async function renderAdmin(view, supabase, me, isCurrent = () => true) {
-  let tab = null;
+export async function renderAdmin(view, supabase, me, isCurrent = () => true, startTab = null) {
+  let tab = startTab;
   let data = null;
 
   async function load() {
@@ -55,6 +57,8 @@ export async function renderAdmin(view, supabase, me, isCurrent = () => true) {
       requests: drawRequests,
       people: drawPeople,
       activities: drawActivities,
+      school: () => drawSchoolTab(data, me, (m) => openSchool(view, supabase, m,
+        () => renderAdmin(view, supabase, me, isCurrent, 'school'))),
     }[tab]();
 
     view.replaceChildren(tabs, body);

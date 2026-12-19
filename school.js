@@ -1,0 +1,189 @@
+// The parents' view of school (supabase/migrations/0011): for each child, one
+// dashboard over all the learning-path activities they are on (Math now,
+// Geography or anything else later). Only admins (the parents) can load it;
+// the database refuses everyone else.
+//
+// Per subject: time spent this week, exercises solved and how many were right,
+// readiness and days to the next test, the plan days that were missed, and the
+// weakest lessons. The child's own screens stay as they are.
+import { el, run, avatar, displayName, fmtTime } from './ui.js';
+
+const READINESS = { 'מתחילים': 'Getting started', 'בדרך': 'On the way', 'כמעט שם': 'Almost there', 'מוכנים': 'Ready' };
+
+const dayFmt = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+const letterFmt = new Intl.DateTimeFormat(undefined, { weekday: 'narrow' });
+const isoDay = (iso) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d); };
+const fmtDay = (iso) => dayFmt.format(isoDay(iso));
+
+export const firstName = (m) =>
+  (m.full_name || '').trim().split(/\s+/)[0] || (m.email || '').split('@')[0] || 'them';
+
+// "26 min", "1 h 20 min", "under a minute", "none".
+export function fmtMinutes(seconds) {
+  if (!seconds) return 'none';
+  const min = Math.round(seconds / 60);
+  if (min < 1) return 'under a minute';
+  if (min < 60) return `${min} min`;
+  return `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ''}`;
+}
+
+const pct = (right, all) => (all ? `${Math.round((100 * right) / all)}% right` : '');
+
+// The approved people (not you) who are on at least one learning path.
+export function schoolChildren(data, me) {
+  const paths = new Set(data.activities.filter((a) => a.type === 'learning_path').map((a) => a.id));
+  return data.approved
+    .filter((m) => m.email !== me?.email)
+    .map((m) => ({
+      member: m,
+      subjects: data.activities.filter((a) => paths.has(a.id)
+        && data.onActivity.some((r) => r.activity_id === a.id && r.user_id === m.user_id)),
+    }))
+    .filter((c) => c.subjects.length);
+}
+
+// The admin dashboard's School tab: one row per child.
+export function drawSchoolTab(data, me, openChild) {
+  const kids = schoolChildren(data, me);
+  return el('section', { class: 'panel' },
+    el('h2', {}, 'School'),
+    el('p', { class: 'muted', style: 'margin-top:-6px' }, 'How each child is doing in their learning paths.'),
+    kids.length
+      ? el('ul', { class: 'list' }, kids.map(({ member, subjects }) => el('li', {
+        class: 'item tap', tabindex: '0', role: 'button',
+        onclick: () => openChild(member),
+        onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openChild(member); } },
+      },
+      avatar(member),
+      el('div', { class: 'body' },
+        el('div', { class: 'title' }, `How ${firstName(member)} is doing in school`),
+        el('div', { class: 'chips' }, subjects.map((a) => el('span', { class: 'chip' }, `\uD83D\uDCDA ${a.name}`)))))))
+      : el('p', { class: 'empty' },
+        'Nobody is on a learning path yet. Add a child to one in People, and their dashboard shows up here.'));
+}
+
+// ---- One child's dashboard -----------------------------------------------------
+
+function stat(label, value, sub) {
+  return el('div', { class: 'stat' },
+    el('div', { class: 'stat-label' }, label),
+    el('div', { class: 'stat-value' }, value),
+    sub ? el('div', { class: 'stat-sub' }, sub) : null);
+}
+
+// The last 7 days: a bar for minutes, the number of practice answers under it.
+function weekBars(days, missed) {
+  const most = Math.max(60, ...days.map((d) => d.seconds));
+  return el('div', { class: 'week', role: 'img',
+    'aria-label': days.map((d) => `${fmtDay(d.day)}: ${fmtMinutes(d.seconds)}, ${d.answers} answers`).join('; ') },
+  days.map((d) => el('div', { class: `wday${missed.has(d.day) ? ' missed' : ''}`, title: fmtDay(d.day) },
+    el('div', { class: 'wmin' }, d.seconds ? String(Math.max(1, Math.round(d.seconds / 60))) : ''),
+    el('div', { class: 'wtrack' }, el('div', { class: 'wbar', style: `height:${Math.round((100 * d.seconds) / most)}%` })),
+    el('div', { class: 'wlabel' }, letterFmt.format(isoDay(d.day))),
+    el('div', { class: 'wans' }, d.answers ? String(d.answers) : '\u00b7'))));
+}
+
+// Why a plan day counts as missed, in a few words.
+function missedWhy(p) {
+  if (p.kind === 'practice') return 'practice test not handed in';
+  if (p.kind === 'simulation') return 'simulation test not handed in';
+  const rounds = p.rounds_ok
+    ? `practice done (${p.answers} answers)`
+    : p.answers ? `${p.answers} of ${p.need} practice answers` : 'no practice';
+  if (!p.written_needed) return rounds;
+  const written = !p.written ? 'no written question'
+    : p.written.state === 'checked' ? 'written question checked' : 'written question not checked yet';
+  return `${rounds}, ${written}`;
+}
+
+function todayLine(p) {
+  if (!p) return null;
+  if (p.done) return 'Today\u2019s plan is done.';
+  if (p.kind === 'practice') return 'Today: a practice test.';
+  if (p.kind === 'simulation') return 'Today: a simulation test.';
+  return `Today: ${p.answers} of ${p.need} practice answers so far${p.written_needed ? ', plus a written question' : ''}.`;
+}
+
+function subjectCard(s) {
+  const head = el('div', { class: 'subj-head' },
+    el('h3', {}, `\uD83D\uDCDA ${s.name}`),
+    el('span', { class: 'muted small' }, s.last_active ? `Last active ${fmtTime(s.last_active)}` : 'Not started yet'));
+
+  if (!s.practice) {
+    return el('section', { class: 'panel subj' }, head,
+      el('p', { class: 'muted' }, 'This path has nothing to practise in flawless yet, so there\u2019s nothing to measure.'));
+  }
+
+  const ex = s.exercises;
+  const t = s.test;
+  const third = t
+    ? stat('Readiness', `${t.readiness.number}`, READINESS[t.readiness.label] || t.readiness.label)
+    : stat('Crowned skills', `${s.crowns.mastered} of ${s.crowns.total}`, 'no test set');
+  const missedRows = t ? t.skipped : [];
+  const missed = new Set(missedRows.map((p) => p.day));
+
+  return el('section', { class: 'panel subj' },
+    head,
+    el('div', { class: 'stats' },
+      stat('Time this week', fmtMinutes(s.week_seconds)),
+      stat('Exercises this week', String(ex.week), pct(ex.week_right, ex.week) || (ex.all ? `${ex.all} in all` : null)),
+      third),
+    t ? el('p', { class: 'testline' },
+      el('strong', {}, t.days_left > 0
+        ? `Test on ${fmtDay(t.date)}, in ${t.days_left} day${t.days_left === 1 ? '' : 's'}.`
+        : t.days_left === 0 ? 'The test is today.' : `The test was on ${fmtDay(t.date)}.`),
+      ' ', todayLine(t.today) || '') : null,
+
+    el('h4', {}, 'Last 7 days'),
+    weekBars(s.days, missed),
+    el('p', { class: 'muted small' }, 'Minutes above each day, practice answers below.'),
+
+    t ? el('div', {},
+      el('h4', {}, 'Missed plan days'),
+      missedRows.length
+        ? el('ul', { class: 'mini' }, missedRows.map((p) => el('li', {},
+          el('strong', {}, fmtDay(p.day)), ` \u00b7 ${missedWhy(p)}`)))
+        : el('p', { class: 'muted small' }, t.past_days
+          ? `None. All ${t.past_days} plan day${t.past_days === 1 ? '' : 's'} so far were done.`
+          : 'None yet: the plan started today.')) : null,
+
+    el('h4', {}, 'Weakest lessons'),
+    s.weakest.length
+      ? el('ul', { class: 'mini' }, s.weakest.map((l) => el('li', {},
+        el('bdi', { dir: 'rtl', lang: 'he' }, l.name), ' \u00b7 ',
+        `${l.crowned} of ${l.skills} skills crowned`,
+        l.answers ? `, ${pct(l.right, l.answers)} of ${l.answers} answers` : ', not practised yet')))
+      : el('p', { class: 'muted small' }, t ? 'Every lesson in the test is crowned.' : 'Nothing practised yet.'),
+    ex.all ? el('p', { class: 'muted small' }, `In all: ${ex.all} exercises, ${pct(ex.all_right, ex.all)}.`) : null);
+}
+
+export async function openSchool(view, supabase, member, onBack) {
+  const back = el('button', { type: 'button', class: 'secondary small back', onclick: onBack }, '\u2190 School');
+  const name = firstName(member);
+  view.replaceChildren(back, el('p', { class: 'muted center' }, 'Loading\u2026'));
+  const data = await run(supabase.rpc('school_dashboard', { p_user: member.user_id }));
+  if (!view.contains(back)) return; // left meanwhile
+  if (!data) {
+    view.replaceChildren(back, el('section', { class: 'panel' },
+      el('p', { class: 'empty' }, 'The school dashboard couldn\u2019t be loaded. If it\u2019s new, run 0011_school_dashboard.sql in Supabase (see the README).')));
+    return;
+  }
+  const refresh = el('button', { type: 'button', class: 'secondary small',
+    onclick: () => openSchool(view, supabase, member, onBack) }, 'Refresh');
+  view.replaceChildren(
+    el('div', { class: 'school' },
+      el('div', { class: 'school-top' }, back, refresh),
+      el('section', { class: 'panel school-hero' },
+        avatar(member),
+        el('div', {},
+          el('h2', {}, `How ${name} is doing in school`),
+          el('p', { class: 'muted small' }, `${displayName(member)} \u00b7 this week started ${fmtDay(data.week_start)}`))),
+      data.subjects.length
+        ? data.subjects.map(subjectCard)
+        : el('section', { class: 'panel' }, el('p', { class: 'empty' }, `${name} isn\u2019t on a learning path yet.`)),
+      el('p', { class: 'muted small center' },
+        data.tracking_since
+          ? `Time counts only while a learning screen is open and in use, since ${fmtDay(data.tracking_since)}.`
+          : 'Time counts only while a learning screen is open and in use. None is recorded yet.')));
+  window.scrollTo(0, 0);
+}
