@@ -7,14 +7,15 @@
 //      which never go to the browser; at most 3 checks a question);
 //   3. asks Claude to check the answer against the question and the reference answer (mathly's rubric for
 //      Math, a history teacher's for a bank whose subject is history);
-//   4. stores the grade, feedback and a worked solution (public.learn_written_store) and returns them.
+//   4. stores the grade, feedback and a worked solution (public.learn_written_store) and returns them;
+//      for History also a review: the question's tasks ticked one by one, and one or two improvements.
 //
 // Secrets (Supabase: Edge Functions > Secrets): ANTHROPIC_API_KEY (required for checking),
 // CHECK_MODEL (optional). SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided by Supabase.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import Anthropic from "npm:@anthropic-ai/sdk";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { CHECK_PROMPT, CHECK_SCHEMA, HISTORY_PROMPT, validateCheck } from "./check.ts";
+import { CHECK_PROMPT, CHECK_SCHEMA, HISTORY_COACH_PROMPT, HISTORY_PROMPT, HISTORY_SCHEMA, validateCheck, validateHistory } from "./check.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -65,8 +66,10 @@ Deno.serve(async (req: Request) => {
   const claim = await supabase.rpc("learn_written_claim", { p_user: userId, p_id: id });
   if (claim.error) return fail(409, "cannot_check", claim.error.message);
   const material = claim.data as { question: string; answer: string; steps: unknown; figure: string | null; is_proof: boolean;
-                                   subject?: string; kind?: string | null; source?: string | null; source_note?: string | null };
+                                   subject?: string; kind?: string | null; source?: string | null; source_note?: string | null;
+                                   coach?: { tasks?: { v: string; t: string; quote?: boolean; know?: boolean }[] } | null };
   const history = material.subject === "history";
+  const tasks = history ? (material.coach?.tasks ?? []).map(({ v, t, quote, know }) => ({ v, t, quote: !!quote, know: !!know })) : [];
 
   const release = () => supabase.rpc("learn_written_store", { p_user: userId, p_id: id, p_result: null });
   const anthropic = new Anthropic({ apiKey, timeout: 120_000, maxRetries: 1 });
@@ -74,14 +77,14 @@ Deno.serve(async (req: Request) => {
   const request = {
     model,
     max_tokens: 8000,
-    system: history ? HISTORY_PROMPT : CHECK_PROMPT,
-    output_config: { effort: "medium", format: { type: "json_schema", schema: CHECK_SCHEMA } },
+    system: history ? HISTORY_PROMPT + HISTORY_COACH_PROMPT : CHECK_PROMPT,
+    output_config: { effort: "medium", format: { type: "json_schema", schema: history ? HISTORY_SCHEMA : CHECK_SCHEMA } },
     messages: [{
       role: "user",
       content: [
         { type: "text", text: JSON.stringify({
             question_snapshot: history
-              ? { question: material.question, kind: material.kind, source: material.source, source_note: material.source_note }
+              ? { question: material.question, kind: material.kind, source: material.source, source_note: material.source_note, tasks }
               : { question: material.question, figure: material.figure, is_proof: material.is_proof },
             reference_answer: material.answer, reference_steps: material.steps }) },
         { type: "text", text: typed ? "תשובת התלמיד (הוקלדה):" : "תשובת התלמיד:" },
@@ -113,7 +116,8 @@ Deno.serve(async (req: Request) => {
   try {
     if (response.stop_reason === "refusal") throw new Error("refusal");
     const text = response.content.find((b: { type: string }) => b.type === "text") as { text: string } | undefined;
-    checked = validateCheck(JSON.parse(text?.text ?? ""));
+    const parsed = JSON.parse(text?.text ?? "");
+    checked = history ? validateHistory(parsed, tasks.length) : validateCheck(parsed);
   } catch {
     await release();
     return fail(502, "check_failed", "לא הצלחנו לבדוק את הפתרון הפעם. אפשר להגיש שוב.");

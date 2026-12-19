@@ -63,6 +63,63 @@ solution: תשובה לדוגמה קצרה ומלאה, בניסוח של תלמ�
 כתבו בעברית פשוטה ופנו בלשון רבים. אין לכתוב HTML.
 `;
 
+// History adds a review: each of the question's tasks ticked or not, and one or two improvements.
+export const HISTORY_SCHEMA = {
+  ...CHECK_SCHEMA,
+  required: [...CHECK_SCHEMA.required, "checklist", "improvements"],
+  properties: {
+    ...CHECK_SCHEMA.properties,
+    checklist: {
+      type: "array",
+      description: "One item per task in question_snapshot.tasks, in the same order.",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["task", "done", "note"],
+        properties: { task: { type: "string" }, done: { type: "boolean" }, note: { type: "string" } },
+      },
+    },
+    improvements: { type: "array", description: "One or two concrete improvements.", items: { type: "string" } },
+  },
+};
+
+export const HISTORY_COACH_PROMPT = `
+question_snapshot.tasks היא רשימת המשימות של השאלה, לפי הסדר. כל משימה: v פועל ההוראה, t מה לעשות,
+quote אם נדרש ציטוט מהמקור, know אם נדרש ידע מהספר מעבר למקור.
+checklist: פריט אחד לכל משימה, באותו סדר. task: המשימה במילים קצרות. done: true רק אם התשובה מבצעת את המשימה
+במלואה ובאופן נכון (במשימה עם quote: יש ציטוט או הפניה מדויקת לקטע; במשימה עם know: יש עובדה מהידע הכללי
+שאינה מופיעה בקטע). note: משפט קצר: מה נעשה, או מה חסר או לא מבוסס.
+improvements: שתי הצעות לכל היותר, מעשיות וספציפיות לתשובה הזו (מה להוסיף ואיפה, איזה משפט פתיחה לשפר,
+איזה ציטוט או עובדה לשלב). לתשובה מלאה אפשר להחזיר רשימה ריקה.
+אם אין tasks, החזירו checklist ריק.
+בתשובה לדוגמה (solution) כתבו חלק לכל משימה לפי הסדר, וכל חלק פותח במשפט פתיחה ישיר שעונה על המשימה.
+`;
+
+export type Review = { checklist: { task: string; done: boolean; note: string }[]; improvements: string[] };
+
+// The review is checked apart from the grade, so a malformed review never changes Math's validation.
+export function validateHistory(value: unknown, taskCount: number): Checked & { review: Review } {
+  const bad = new Error("bad_output");
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw bad;
+  const { checklist, improvements, ...rest } = value as Record<string, unknown>;
+  const checked = validateCheck(rest);
+  if (!Array.isArray(checklist) || !Array.isArray(improvements)) throw bad;
+  const items = checklist.map((item) => {
+    const i = item as Record<string, unknown>;
+    if (!i || typeof i.task !== "string" || typeof i.done !== "boolean" || typeof i.note !== "string") throw bad;
+    return { task: i.task.slice(0, 300), done: i.done, note: i.note.slice(0, 600) };
+  });
+  if (taskCount && items.length !== taskCount) throw bad;
+  if (improvements.some((s) => typeof s !== "string")) throw bad;
+  const tips = (improvements as string[]).map((s) => s.trim()).filter(Boolean).slice(0, 2).map((s) => s.slice(0, 600));
+  // A missing task never gets full marks.
+  if (checked.verdict === "correct" && items.some((i) => !i.done)) {
+    checked.verdict = "partial";
+    checked.score = 99;
+  }
+  return { ...checked, review: { checklist: items, improvements: tips } };
+}
+
 export type Checked = {
   verdict: "correct" | "partial" | "incorrect" | "unreadable" | "needs_review";
   score: number | null;

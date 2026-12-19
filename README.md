@@ -30,6 +30,9 @@ After signing in:
   checked by AI with a history teacher's rubric. The plan: units 1–2 on Saturday 19.12, unit 3 on Sunday,
   unit 4 on Monday, a simulation and a written question on Tuesday. The content was written from general
   historical knowledge after the exam's page list, not from the book's text.
+  Each written question has a coach: its command verbs marked, the question broken into numbered tasks with an
+  opening sentence for each, source lines to mark and quote, and an answer outline on request. The AI check
+  ticks each task, says what is missing, and gives one or two improvements.
 - **Everyone else** first sees a **Join flawless** screen. Their request shows up in the admin's
   Requests tab. Once approved, they see the activities they're on, and nothing else.
 
@@ -170,7 +173,10 @@ Then redeploy (Deployments > ... > Redeploy) so the function picks them up.
    For the History path: [`0013_written_topics_and_day_plan.sql`](supabase/migrations/0013_written_topics_and_day_plan.sql)
    (topic notes, written questions per topic with typed answers, plans that name each day's lessons) and
    [`0014_history_bank_data.sql`](supabase/migrations/0014_history_bank_data.sql) (made by
-   `supabase/tools/history_bank_sql.py` from `supabase/content/history_nazi_germany.json`).
+   `supabase/tools/history_bank_sql.py` from `supabase/content/history_nazi_germany.json`), then
+   [`0015_history_coach.sql`](supabase/migrations/0015_history_coach.sql) and
+   [`0016_history_coach_data.sql`](supabase/migrations/0016_history_coach_data.sql) (the answer coach, made by
+   `supabase/tools/history_coach_sql.py` from `supabase/content/history_coach.json`).
 7. Optional check: **Table Editor** now lists `flawless_admins`, `members`, `activities`, `activity_members`,
    `trip_details`, `trip_plan` and `learning_path_details`, each marked as protected by RLS.
 
