@@ -101,6 +101,16 @@ only deliver to your own Supabase team's addresses. For family members to get si
 set up your own sender under **Authentication > Emails > SMTP Settings** (for example with Resend,
 Postmark or your mail provider). Google sign-in doesn't need this.
 
+**For the installed app on iPhone**, also add the code to the sign-in email. On an iPhone the email's link
+always opens in Safari, which keeps its own sign-in apart from the home-screen app, so the app asks for the
+code from the email instead. In **Authentication > Emails > Templates > Magic Link**, add a line such as:
+
+```html
+<p>Or type this code in the flawless app: <strong>{{ .Token }}</strong></p>
+```
+
+On Android the link works as it is: Chrome and the installed app share the sign-in.
+
 ### 5. Add the keys to Vercel
 
 In Vercel, open the project, then **Settings > Environment Variables**, and add for
@@ -167,6 +177,25 @@ Open your site. You should see **Sign in**. Try **Continue with Google**, and tr
 
 If the page says sign-in isn't set up yet, the two Vercel variables are missing or the site wasn't redeployed.
 If it says the database isn't set up yet, step 6 hasn't been run in this Supabase project.
+
+## Install it on a phone
+
+flawless is an installable web app (`manifest.webmanifest`, `sw.js`, `install.js`, `icons/`). Installed, it
+opens from the home screen in its own window, without the browser's address bar.
+
+- **Android (Chrome):** open the site. A bar at the top says **Install app**; tap it, then **Install**.
+  If you closed the bar, use Chrome's **⋮** menu > **Add to home screen** (or **Install app**).
+- **iPhone / iPad (Safari):** open the site, tap **Share** (on newer iPhones it's under the **⋯** button),
+  then **Add to Home Screen**, then **Add**. The bar at the top shows these steps.
+
+Signing in inside the installed app: **Continue with Google** works as in the browser. With email, the app
+asks for the code from the email (see step 4 for adding the code to the email).
+
+The service worker (`sw.js`) only keeps the app's own files, so the app opens without a connection and shows
+that it's offline. It always loads the newest files when online, and it never keeps sign-in, `/api/` or Supabase
+data. To change what it keeps, change `sw.js` and the name `flawless-v1` in it.
+
+The icons are drawn by `tools/icons.py` (needs Python with Pillow): `python3 tools/icons.py icons`.
 
 ## Who can do what (enforced in the database)
 
