@@ -183,6 +183,7 @@ dialog.sheet::backdrop { background: rgba(0,0,0,.45); }
 .learn .bar i { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
 .learn .today { display: grid; gap: 8px; padding: 12px 14px; margin: 10px 0; border-radius: 12px; background: var(--accent-soft); }
 .learn .today.done { color: var(--ok); font-weight: 600; }
+.learn .today.done p { margin: 0; }
 .learn .okchip { align-self: center; text-align: center; color: var(--ok); font-weight: 700; }
 .learn .tbtns { margin-top: 10px; }
 .learn .tbtns small { font-weight: 700; color: var(--ok); }

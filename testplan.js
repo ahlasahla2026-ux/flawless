@@ -112,7 +112,10 @@ export function testScreens(ctx) {
 
   function todayRow(test, step) {
     const title = `${PLAN_ICON[step.kind]} היום בתוכנית: ${step.kind === 'daily' ? step.title : step.title}`;
-    if (step.done) return el('p', { class: 'today done' }, `\u2713 היום בתוכנית בוצע: ${step.title}`);
+    if (step.done) {
+      return el('div', { class: 'today done' }, el('p', {}, `\u2713 היום בתוכנית בוצע: ${step.title}`),
+        step.written_needed && canImprove(step) ? el('div', { class: 'row' }, improveButton(step)) : null);
+    }
     if (step.kind !== 'daily') {
       return el('div', { class: 'today' }, el('b', {}, title),
         el('div', { class: 'row' },
@@ -134,9 +137,16 @@ export function testScreens(ctx) {
         writtenButton(step)));
   }
 
+  // A checked answer below full marks can be improved and sent again (up to 3 checks in all; the written
+  // screen says when none are left), so its button stays.
+  const canImprove = (step) => step.written?.state === 'checked' && (step.written.grade ?? 0) < 100;
+  const improveButton = (step) => el('button', { type: 'button', class: 'secondary', onclick: () => openWritten(step.day) },
+    '\u270D\uFE0F לשפר את התשובה');
+
   const writtenButton = (step) => (step.written_needed
     ? (step.written?.state === 'checked'
-      ? el('span', { class: 'okchip' }, '\u2713 שאלה כתובה')
+      ? [el('span', { class: 'okchip' }, `\u2713 שאלה כתובה ${step.written.grade ?? ''}`.trim()),
+        canImprove(step) ? improveButton(step) : null]
       : el('button', { type: 'button', class: 'secondary', onclick: () => openWritten(step.day) }, '\u270D\uFE0F שאלה כתובה'))
     : null);
 
@@ -176,8 +186,9 @@ export function testScreens(ctx) {
         el('div', { class: 'pbody' },
           el('b', {}, `${shortDate(r.day)} \u00B7 ${PLAN_ICON[r.kind]} ${r.title}`),
           sub ? el('div', { class: 'muted small' }, sub) : null),
-        r.written_needed && r.written?.state !== 'checked'
-          ? el('button', { type: 'button', class: 'secondary small', 'aria-label': `שאלה כתובה של ${shortDate(r.day)}`,
+        r.written_needed && (r.written?.state !== 'checked' || canImprove(r))
+          ? el('button', { type: 'button', class: 'secondary small',
+            'aria-label': r.written?.state === 'checked' ? `לשפר את התשובה הכתובה של ${shortDate(r.day)}` : `שאלה כתובה של ${shortDate(r.day)}`,
             onclick: () => openWritten(r.day) }, '\u270D\uFE0F')
           : null,
         el('button', { type: 'button', class: 'small' + (r.state === 'today' ? '' : ' secondary'),
