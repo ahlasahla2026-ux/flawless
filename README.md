@@ -3,7 +3,10 @@
 A family app for our activities. Everything in it is an **activity** with a type:
 
 - a **trip** (🧳): where to, a countdown, and a day-by-day plan with times and places;
-- a **learning path** (📚): a subject and, for the 9th-grade Math path, lessons, practice and a test plan.
+- a **learning path** (📚): a subject and, for the 9th-grade Math path, lessons, practice and a test plan;
+- a **tournament** (🏸): one draw's rounds and matches with game scores and live state, following one player.
+  The page reads the matches again every 30 seconds; the admin taps a match to record its score, and the
+  database moves the winner and loser on to their next matches (`supabase/migrations/0010_tournaments.sql`, `tournament.js`).
 
 A new kind of activity later (say, a chore list) is one more type, not a new set of tables and menus.
 

@@ -9,6 +9,7 @@ import { el, run, activityDates } from './ui.js';
 import { openPath } from './learn.js';
 import { openTestSettings } from './testplan.js';
 import { openTrip, tripWhen } from './trip.js';
+import { openTournament } from './tournament.js';
 
 export const TYPES = {
   trip: {
@@ -48,6 +49,24 @@ export const TYPES = {
       ? [{ label: '\uD83D\uDCC5 Test date and plan', onClick: () => openTestSettings(supabase, a.id, done) }]
       : []),
   },
+
+  tournament: {
+    icon: '\uD83C\uDFF8',
+    label: 'Tournament',
+    fields: [
+      { key: 'player', label: 'Player to follow', placeholder: 'his name as the draw writes it', maxlength: 80, required: true },
+      { key: 'draw_name', label: 'Draw or group (optional)', placeholder: 'e.g. Group6', maxlength: 80 },
+      { key: 'source_url', label: 'Draws page link (optional)', placeholder: 'https://\u2026', maxlength: 500 },
+    ],
+    namePlaceholder: 'e.g. Yoav Badminton 19/12',
+    describe(a) {
+      return [a.player ? `\u2B50 ${a.player}` : null, a.draw_name, activityDates(a)].filter(Boolean).join(' \u00b7 ');
+    },
+    openLabel: 'Open the draw',
+    canOpen: () => true,
+    open: (view, supabase, a, ctx) => openTournament(view, supabase, a, ctx),
+    adminExtras: () => [],
+  },
 };
 
 export const typeOf = (a) => TYPES[a.type] || {
@@ -62,14 +81,15 @@ export const activityLabel = (a) => `${typeOf(a).icon} ${a.name}`;
 // each with its type's details folded in: { id, type, name, starts_on,
 // ends_on, destination, notes, subject, bank, ... }.
 export async function loadActivities(supabase) {
-  const [acts, trips, paths] = await Promise.all([
+  const [acts, trips, paths, tourns] = await Promise.all([
     run(supabase.from('activities').select('id, type, name, starts_on, ends_on, created_at')),
     run(supabase.from('trip_details').select('activity_id, destination, notes')),
     run(supabase.from('learning_path_details').select('activity_id, subject, bank')),
+    run(supabase.from('tournament_details').select('activity_id, player, draw_name, event')),
   ]);
   if (!acts) return null;
   const details = new Map();
-  for (const d of [...(trips || []), ...(paths || [])]) details.set(d.activity_id, d);
+  for (const d of [...(trips || []), ...(paths || []), ...(tourns || [])]) details.set(d.activity_id, d);
   return acts
     .map((a) => {
       const { activity_id: _ignored, ...rest } = details.get(a.id) || {};
