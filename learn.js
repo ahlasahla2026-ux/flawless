@@ -5,6 +5,10 @@
 // Everything is checked in the database: the page never gets a question's
 // right answer, only "right" or "wrong" and, when wrong, the mistake and a tip.
 // The bank is in Hebrew, so these screens are right to left.
+//
+// A topic can come with study notes (summary, key terms, dates, people) and written questions,
+// as the History path does (0013): the notes open above the first question, and the written
+// questions are answered (typed or photographed) and checked by AI.
 import { el, run, toast } from './ui.js';
 import { fmt } from './math.js';
 import { rich, drawing, shuffled, fill } from './learn-ui.js';
@@ -117,17 +121,62 @@ export function openPath(view, supabase, pathId, onBack) {
     drawQuestion(data.skill, data.question, data.round, data.run, data.state);
   }
 
-  function skillHeader(skill, state, run) {
+  // A topic's study notes: the summary, then key terms, dates and people.
+  function notesBox(notes, open) {
+    const part = (title, rows) => (rows?.length
+      ? el('div', { class: 'npart' }, el('h4', {}, title), el('ul', { class: 'nlist' }, rows))
+      : null);
+    return el('details', { class: 'notes', open },
+      el('summary', {}, `\uD83D\uDCD6 סיכום הנושא${notes.pages ? ` \u00B7 עמ׳ ${notes.pages}` : ''}`),
+      el('ul', { class: 'nsum' }, (notes.summary || []).map((p) => rich('li', '', p))),
+      part('מושגים', (notes.terms || []).map((t) => el('li', {}, el('b', {}, t.term), ` \u2013 ${t.meaning}`))),
+      part('תאריכים', (notes.dates || []).map((d) => el('li', {}, el('b', { dir: 'ltr' }, d.date), ` \u2013 ${d.event}`))),
+      part('אישים', (notes.people || []).map((p) => el('li', {}, el('b', {}, p.name), ` \u2013 ${p.role}`))));
+  }
+
+  function skillHeader(skill, state, run, openNotes = false) {
     return [
       backButton('למפה', drawMap),
       el('section', { class: 'panel skill-head' },
         el('div', { class: 'muted small' }, `שיעור ${skill.lesson.number}: ${skill.lesson.name}`),
         el('h2', {}, skill.name),
-        skill.description ? rich('p', 'muted', skill.description) : null,
+        skill.notes ? notesBox(skill.notes, openNotes) : skill.description ? rich('p', 'muted', skill.description) : null,
+        skill.written
+          ? el('button', { type: 'button', class: 'secondary small', onclick: () => drawTopicWritten(skill) },
+            `\u270D\uFE0F שאלות כתובות על הנושא (${skill.written})`)
+          : null,
         state === 'mastered'
           ? el('p', { class: 'crowned' }, '\uD83D\uDC51 יש לך כתר במיומנות הזו')
           : el('p', { class: 'streak' }, 'רצף לכתר: ', runDots(run))),
     ];
+  }
+
+  // ---- A topic's written questions ---------------------------------------------------------
+
+  const KIND = { explain: 'הסבירו', describe: 'תארו', example: 'הביאו דוגמה', source: 'שאלת מקור' };
+
+  async function drawTopicWritten(skill) {
+    const data = await load('learn_written_topic', { p_skill: skill.id });
+    if (!data) return;
+    const back = { label: 'לשאלות הכתובות', go: () => drawTopicWritten(skill) };
+    show(
+      backButton('לנושא', () => drawSkill(skill.id)),
+      el('section', { class: 'panel' },
+        el('h2', {}, `\u270D\uFE0F ${skill.name}`),
+        el('p', { class: 'muted small' }, data.can_check
+          ? 'שאלות כמו בבחינה. כתבו תשובה מלאה, והבינה המלאכותית בודקת ומסבירה מה חסר. אפשר לשלוח כל שאלה עד 3 פעמים.'
+          : 'אפשר לענות על השאלות הכתובות אחרי שנקבע מבחן למסלול.'),
+        el('ul', { class: 'list' }, data.items.map((w) => el('li', {
+          class: 'item' + (data.can_check ? ' tap' : ''), tabindex: data.can_check ? '0' : null,
+          role: data.can_check ? 'button' : null,
+          onclick: data.can_check ? () => tests.openTopicWritten(w.key, back) : null,
+          onkeydown: data.can_check ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tests.openTopicWritten(w.key, back); } } : null,
+        },
+        el('span', { class: 'state', 'aria-hidden': 'true' }, w.state === 'checked' ? '\u2713' : '\u25CB'),
+        el('div', { class: 'body' },
+          el('div', { class: 'muted small' }, (w.has_source ? '\uD83D\uDCDC ' : '') + (KIND[w.kind] || 'שאלה כתובה'),
+            w.state === 'checked' ? ` \u00B7 ציון ${w.grade ?? ''}` : ''),
+          rich('div', 'title', w.question)))))));
   }
 
   function drawQuestion(skill, question, round, run, state) {
@@ -170,7 +219,7 @@ export function openPath(view, supabase, pathId, onBack) {
     }
 
     show(
-      ...skillHeader(skill, state, run),
+      ...skillHeader(skill, state, run, state === 'not_started' && round.answered === 0),
       el('section', { class: 'panel question' },
         el('div', { class: 'qhead' },
           el('span', { class: 'muted small' }, `שאלה ${round.answered + 1} מתוך ${round.total}`),

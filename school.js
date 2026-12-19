@@ -85,8 +85,12 @@ function weekBars(days, missed) {
 
 // Why a plan day counts as missed, in a few words.
 function missedWhy(p) {
-  if (p.kind === 'practice') return 'practice test not handed in';
-  if (p.kind === 'simulation') return 'simulation test not handed in';
+  if (p.kind === 'practice' || p.kind === 'simulation') {
+    const test = p.kind === 'practice' ? 'practice test' : 'simulation test';
+    if (!p.test_done && p.test_done !== undefined && p.written_needed && p.written?.state !== 'checked') return `${test} not handed in, no written question`;
+    if (p.test_done && p.written_needed) return 'written question not checked yet';
+    return `${test} not handed in`;
+  }
   const rounds = p.rounds_ok
     ? `practice done (${p.answers} answers)`
     : p.answers ? `${p.answers} of ${p.need} practice answers` : 'no practice';
@@ -99,9 +103,11 @@ function missedWhy(p) {
 function todayLine(p) {
   if (!p) return null;
   if (p.done) return 'Today\u2019s plan is done.';
-  if (p.kind === 'practice') return 'Today: a practice test.';
-  if (p.kind === 'simulation') return 'Today: a simulation test.';
-  return `Today: ${p.answers} of ${p.need} practice answers so far${p.written_needed ? ', plus a written question' : ''}.`;
+  if (p.kind === 'practice' || p.kind === 'simulation') {
+    return `Today: a ${p.kind === 'practice' ? 'practice' : 'simulation'} test${p.written_needed ? ' and a written question' : ''}.`;
+  }
+  return `Today: ${p.answers} of ${p.need} practice answers so far${p.written_needed ? ', plus a written question' : ''}.`
+    + (p.focus ? ` Topics: ${p.focus}.` : '');
 }
 
 function subjectCard(s) {

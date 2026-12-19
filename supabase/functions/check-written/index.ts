@@ -1,10 +1,12 @@
-// flawless: check a photographed written answer with Claude (the daily written question of a test's plan).
+// flawless: check a written answer with Claude (the day plan's written question, or a topic's).
 //
-// The page sends { id, image (base64), media_type } with the signed-in person's token. This function:
+// The page sends { id, image (base64), media_type } or { id, text } (a typed answer) with the signed-in
+// person's token. This function:
 //   1. finds who is signed in from the token;
 //   2. takes the work for checking (public.learn_written_claim: the question and its reference answer,
 //      which never go to the browser; at most 3 checks a question);
-//   3. asks Claude to check the photo against the question and the reference answer (mathly's rubric);
+//   3. asks Claude to check the answer against the question and the reference answer (mathly's rubric for
+//      Math, a history teacher's for a bank whose subject is history);
 //   4. stores the grade, feedback and a worked solution (public.learn_written_store) and returns them.
 //
 // Secrets (Supabase: Edge Functions > Secrets): ANTHROPIC_API_KEY (required for checking),
@@ -12,7 +14,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import Anthropic from "npm:@anthropic-ai/sdk";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { CHECK_PROMPT, CHECK_SCHEMA, validateCheck } from "./check.ts";
+import { CHECK_PROMPT, CHECK_SCHEMA, HISTORY_PROMPT, validateCheck } from "./check.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -21,6 +23,7 @@ const CORS = {
 };
 const MEDIA_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const MAX_IMAGE_CHARS = 7_000_000; // about 5 MB of picture
+const MAX_TEXT_CHARS = 6000;
 
 const reply = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
@@ -38,7 +41,7 @@ Deno.serve(async (req: Request) => {
   if (whoError || !who?.user) return fail(401, "sign_in", "צריך להתחבר מחדש");
   const userId = who.user.id;
 
-  let body: { id?: unknown; image?: unknown; media_type?: unknown };
+  let body: { id?: unknown; image?: unknown; media_type?: unknown; text?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -47,15 +50,23 @@ Deno.serve(async (req: Request) => {
   const id = Number(body.id);
   const image = typeof body.image === "string" ? body.image : "";
   const mediaType = typeof body.media_type === "string" ? body.media_type : "image/jpeg";
-  if (!Number.isSafeInteger(id) || !image || !MEDIA_TYPES.has(mediaType)) return fail(400, "bad_request", "חסרה תמונה");
-  if (image.length > MAX_IMAGE_CHARS) return fail(413, "too_big", "התמונה גדולה מדי. צלמו שוב.");
+  const typed = typeof body.text === "string" ? body.text.trim() : "";
+  if (!Number.isSafeInteger(id)) return fail(400, "bad_request", "בקשה לא תקינה");
+  if (typed) {
+    if (typed.length > MAX_TEXT_CHARS) return fail(413, "too_big", "התשובה ארוכה מדי. קצרו אותה מעט.");
+  } else {
+    if (!image || !MEDIA_TYPES.has(mediaType)) return fail(400, "bad_request", "חסרה תמונה או תשובה");
+    if (image.length > MAX_IMAGE_CHARS) return fail(413, "too_big", "התמונה גדולה מדי. צלמו שוב.");
+  }
 
   const apiKey = Deno.env.get("ANTHROPIC_API_KEY");
   if (!apiKey) return fail(503, "no_ai", "הבדיקה בבינה מלאכותית עוד לא מחוברת.");
 
   const claim = await supabase.rpc("learn_written_claim", { p_user: userId, p_id: id });
   if (claim.error) return fail(409, "cannot_check", claim.error.message);
-  const material = claim.data as { question: string; answer: string; steps: unknown; figure: string | null; is_proof: boolean };
+  const material = claim.data as { question: string; answer: string; steps: unknown; figure: string | null; is_proof: boolean;
+                                   subject?: string; kind?: string | null; source?: string | null; source_note?: string | null };
+  const history = material.subject === "history";
 
   const release = () => supabase.rpc("learn_written_store", { p_user: userId, p_id: id, p_result: null });
   const anthropic = new Anthropic({ apiKey, timeout: 120_000, maxRetries: 1 });
@@ -63,15 +74,18 @@ Deno.serve(async (req: Request) => {
   const request = {
     model,
     max_tokens: 8000,
-    system: CHECK_PROMPT,
+    system: history ? HISTORY_PROMPT : CHECK_PROMPT,
     output_config: { effort: "medium", format: { type: "json_schema", schema: CHECK_SCHEMA } },
     messages: [{
       role: "user",
       content: [
-        { type: "text", text: JSON.stringify({ question_snapshot: { question: material.question, figure: material.figure, is_proof: material.is_proof },
-                                                reference_answer: material.answer, reference_steps: material.steps }) },
-        { type: "text", text: "תשובת התלמיד:" },
-        { type: "image", source: { type: "base64", media_type: mediaType, data: image } },
+        { type: "text", text: JSON.stringify({
+            question_snapshot: history
+              ? { question: material.question, kind: material.kind, source: material.source, source_note: material.source_note }
+              : { question: material.question, figure: material.figure, is_proof: material.is_proof },
+            reference_answer: material.answer, reference_steps: material.steps }) },
+        { type: "text", text: typed ? "תשובת התלמיד (הוקלדה):" : "תשובת התלמיד:" },
+        typed ? { type: "text", text: typed } : { type: "image", source: { type: "base64", media_type: mediaType, data: image } },
       ],
     }],
   };
@@ -105,7 +119,8 @@ Deno.serve(async (req: Request) => {
     return fail(502, "check_failed", "לא הצלחנו לבדוק את הפתרון הפעם. אפשר להגיש שוב.");
   }
 
-  const stored = await supabase.rpc("learn_written_store", { p_user: userId, p_id: id, p_result: checked });
+  const stored = await supabase.rpc("learn_written_store", { p_user: userId, p_id: id,
+                                                             p_result: typed ? { ...checked, answer_text: typed } : checked });
   if (stored.error) return fail(500, "store_failed", stored.error.message);
   return reply(200, stored.data);
 });

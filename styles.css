@@ -386,3 +386,13 @@ ul.mini li:first-child { border-top: 0; }
                  border-radius: 12px; padding: 10px 12px; }
 .tr-notify-btn.on { background: rgba(74,222,128,.12); color: var(--t-win); }
 .tr-notify-hint { color: var(--t-mute); font-size: .8rem; margin: 6px 4px 0; }
+
+/* Study notes and written answers (History path, 0013) */
+.learn details.notes { margin: 6px 0 10px; border: 1px solid var(--line); border-radius: 12px; padding: 4px 14px 10px; }
+.learn details.notes summary { margin-top: 6px; }
+.learn .nsum, .learn .nlist { margin: 8px 0 0; padding-inline-start: 20px; line-height: 1.7; }
+.learn .nsum li + li, .learn .nlist li + li { margin-top: 4px; }
+.learn .npart h4 { margin: 12px 0 0; font-size: .95rem; }
+.learn .skill-head > button.small { margin: 2px 0 8px; }
+.learn blockquote.source { margin: 8px 0 12px; padding: 10px 14px; border-inline-start: 4px solid var(--accent, #888); background: var(--accent-soft); border-radius: 10px; }
+.learn textarea.typed { min-height: 160px; line-height: 1.6; }

@@ -58,10 +58,11 @@ export function deviceId() {
   return id;
 }
 
-// Send a photo to the AI check (supabase/functions/check-written). Returns { data } or { error: message }.
-export async function sendForCheck(supabase, workId, photo) {
+// Send a photo, or a typed answer, to the AI check (supabase/functions/check-written).
+// Returns { data } or { error: message }.
+export async function sendForCheck(supabase, workId, photo, text = '') {
   const { data, error } = await supabase.functions.invoke('check-written', {
-    body: { id: workId, image: photo, media_type: 'image/jpeg' },
+    body: text ? { id: workId, text } : { id: workId, image: photo, media_type: 'image/jpeg' },
   });
   if (!error) return { data };
   let message = 'לא הצלחנו לבדוק את הפתרון הפעם. אפשר להגיש שוב.';
