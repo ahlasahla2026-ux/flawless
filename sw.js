@@ -1,0 +1,110 @@
+// flawless service worker: lets the app install on phones and open without
+// the network.
+//
+// What it does and doesn't keep:
+// - The app's own files (pages, scripts, styles, icons) are always fetched
+//   fresh when there is a connection. The saved copy is only used offline, so
+//   a new deploy shows up right away.
+// - Library files from cdn.jsdelivr.net with an exact version in their address
+//   (supabase-js, MathJax) never change, so the saved copy is used first.
+// - Nothing else is touched: no /api/ calls (the Supabase settings), no
+//   Supabase calls (sign-in, data, photos), nothing that isn't a GET. Those
+//   always go straight to the network, so sign-in and data are never stale.
+const CACHE = 'flawless-v1';
+
+// The app shell, saved at install time so the app opens offline.
+const SHELL = [
+  '/',
+  '/styles.css',
+  '/app.js',
+  '/install.js',
+  '/ui.js',
+  '/member.js',
+  '/admin.js',
+  '/activities.js',
+  '/trip.js',
+  '/learn.js',
+  '/learn-ui.js',
+  '/testplan.js',
+  '/tournament.js',
+  '/phone.js',
+  '/math.js',
+  '/math-tex.js',
+  '/figures.js',
+  '/manifest.webmanifest',
+  '/icons/icon-192.png',
+  '/icons/icon-512.png',
+  '/icons/apple-touch-icon.png',
+  '/icons/favicon.png',
+];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    // One missing file must not stop the app from installing.
+    await Promise.all(SHELL.map((url) =>
+      fetch(url, { cache: 'no-cache' })
+        .then((res) => (res.ok ? cache.put(url, res) : null))
+        .catch(() => null)));
+    await self.skipWaiting();
+  })());
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil((async () => {
+    const names = await caches.keys();
+    await Promise.all(names.filter((n) => n.startsWith('flawless-') && n !== CACHE).map((n) => caches.delete(n)));
+    await self.clients.claim();
+  })());
+});
+
+function isPinnedLibrary(url) {
+  // e.g. /npm/@supabase/supabase-js@2.120.1/+esm or /npm/mathjax@3.2.2/es5/tex-svg.js
+  return url.hostname === 'cdn.jsdelivr.net' && /@\d+\.\d+\.\d+/.test(url.pathname);
+}
+
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+
+  if (url.origin === self.location.origin) {
+    if (url.pathname.startsWith('/api/')) return; // settings: always live
+    event.respondWith(networkFirst(req, url));
+    return;
+  }
+  if (isPinnedLibrary(url)) {
+    event.respondWith(cacheFirst(req));
+  }
+  // Anything else (Supabase, Google, maps) is left to the browser as usual.
+});
+
+async function networkFirst(req, url) {
+  const cache = await caches.open(CACHE);
+  const isPage = req.mode === 'navigate';
+  // Every page of the app is the same index.html, so one saved copy serves them.
+  // The address may carry sign-in details (#access_token, ?error=…): those are
+  // never part of what is saved, because the copy is always stored as '/'.
+  const key = isPage ? '/' : url.pathname;
+  try {
+    const res = await fetch(req);
+    // A redirected answer can't be replayed for a page later, so it isn't saved.
+    if (res.ok && !res.redirected && (isPage || SHELL.includes(url.pathname))) {
+      cache.put(key, res.clone());
+    }
+    return res;
+  } catch (err) {
+    const saved = await cache.match(key);
+    if (saved) return saved;
+    throw err;
+  }
+}
+
+async function cacheFirst(req) {
+  const cache = await caches.open(CACHE);
+  const saved = await cache.match(req);
+  if (saved) return saved;
+  const res = await fetch(req);
+  if (res.ok) cache.put(req, res.clone());
+  return res;
+}

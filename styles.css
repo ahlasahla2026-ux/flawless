@@ -334,3 +334,17 @@ select { width: 100%; border: 1px solid var(--line); background: var(--card); co
 .tr-ghead { font-size: .82rem; color: var(--muted); margin: 8px 0 4px; }
 .tr-ghead span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tr-grow input { margin-bottom: 6px; text-align: center; }
+
+/* "Install the app" bar (install.js) */
+.install-bar { display: flex; align-items: center; gap: 10px; background: var(--accent-soft);
+               border: 1px solid var(--line); border-radius: 14px; padding: 10px 10px 10px 14px;
+               margin-bottom: 8px; font-size: .92rem; }
+.install-bar .install-text { flex: 1; min-width: 0; }
+.install-bar .install-go { flex: 0 0 auto; }
+.install-bar .install-close { flex: 0 0 auto; width: 36px; min-height: 36px; padding: 0; background: transparent;
+                              color: var(--muted); font-size: 1.4rem; line-height: 1; font-weight: 400; }
+
+/* Signing in with the emailed code, inside the installed app */
+#code-form { margin-top: 14px; }
+#code-form p { font-size: .85rem; margin: 0 0 8px; }
+#code { letter-spacing: .3em; text-align: center; font-size: 1.15rem; }

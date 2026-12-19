@@ -28,6 +28,19 @@ function showSetupProblem(text) {
   $('setup-msg').hidden = false;
 }
 
+// Running as the app installed on the home screen (not in a browser tab).
+const isInstalledApp =
+  window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+
+// With no connection, say so plainly and carry on by itself once it's back.
+function showOffline(onBack) {
+  showSetupProblem('You\u2019re offline. flawless needs the internet for your activities, and will carry on when you\u2019re back online.');
+  window.addEventListener('online', () => {
+    $('setup-msg').hidden = true;
+    onBack();
+  }, { once: true });
+}
+
 function setMessage(text, isError = false) {
   $('auth-msg').textContent = text;
   $('auth-msg').classList.toggle('error', isError);
@@ -35,7 +48,9 @@ function setMessage(text, isError = false) {
 
 const config = await loadConfig();
 
-if (!config) {
+if (!config && !navigator.onLine) {
+  showOffline(() => window.location.reload());
+} else if (!config) {
   showSetupProblem(
     'Sign-in is not set up yet. Add SUPABASE_URL and SUPABASE_ANON_KEY in Vercel (see the README).'
   );
@@ -61,6 +76,11 @@ if (!config) {
     const signedInEmail = sessionData.session?.user?.email?.toLowerCase();
     const { data: me, error } = await supabase.rpc('whoami');
     if (!isCurrent()) return;
+    if (error && !navigator.onLine) {
+      view.replaceChildren(el('p', { class: 'muted center' }, 'Waiting for a connection\u2026'));
+      showOffline(showApp);
+      return;
+    }
     if (error) {
       view.replaceChildren(
         el('section', { class: 'panel narrow' },
@@ -152,7 +172,30 @@ if (!config) {
     });
     button.disabled = false;
     if (error) setMessage(error.message, true);
-    else setMessage('Check your email for the sign-in link.');
+    else if (isInstalledApp) {
+      setMessage('Check your email for the sign-in code.');
+      $('code-form').hidden = false;
+      $('code').focus();
+    } else setMessage('Check your email for the sign-in link.');
+  });
+
+  // In the installed app: sign in with the code from the email (see index.html).
+  $('code-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const email = $('email').value.trim();
+    const token = $('code').value.replace(/\D/g, '');
+    if (!email || !token) return;
+    const button = e.submitter || $('code-form').querySelector('button');
+    button.disabled = true;
+    setMessage('Checking the code\u2026');
+    const { error } = await supabase.auth.verifyOtp({ email, token, type: 'email' });
+    button.disabled = false;
+    if (error) setMessage(error.message, true);
+    else {
+      setMessage('');
+      $('code').value = '';
+      $('code-form').hidden = true;
+    }
   });
 
   $('sign-out').addEventListener('click', async () => {
