@@ -51,8 +51,9 @@ export async function pushIsOn(supabase, activityId) {
   return data === true;
 }
 
-// Must be called from a tap: the browser asks for permission here.
-export async function turnPushOn(supabase, activityId) {
+// This phone's push subscription with this app's key, made if needed. Must be called from a tap:
+// the browser asks for permission here. Returns { endpoint, keys: { p256dh, auth } }.
+async function subscribeThisPhone(supabase) {
   const permission = await Notification.requestPermission();
   if (permission !== 'granted') throw new Error(permission === 'denied' ? 'blocked' : 'not-allowed');
   const [reg, key] = await Promise.all([registration(), supabase.functions.invoke('notify-score', { body: { action: 'public_key' } })]);
@@ -67,10 +68,41 @@ export async function turnPushOn(supabase, activityId) {
   };
   if (sub && !sameKey(sub)) { await sub.unsubscribe(); sub = null; }
   if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: want });
-  const j = sub.toJSON();
+  return sub.toJSON();
+}
+
+// Must be called from a tap.
+export async function turnPushOn(supabase, activityId) {
+  const j = await subscribeThisPhone(supabase);
   const { error } = await supabase.rpc('push_subscribe', {
     p_activity: activityId, p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth,
   });
+  if (error) throw error;
+}
+
+// ---- Reminders the admin set for this person (0022): one switch per phone, not per activity.
+
+export async function remindersAreOn(supabase) {
+  if (!pushSupport().ok || Notification.permission !== 'granted') return false;
+  const sub = await currentSubscription();
+  if (!sub) return false;
+  const { data } = await supabase.rpc('reminders_device_is_on', { p_endpoint: sub.endpoint });
+  return data === true;
+}
+
+// Must be called from a tap.
+export async function turnRemindersOn(supabase) {
+  const j = await subscribeThisPhone(supabase);
+  const { error } = await supabase.rpc('reminders_device_on', {
+    p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth,
+  });
+  if (error) throw error;
+}
+
+export async function turnRemindersOff(supabase) {
+  const sub = await currentSubscription();
+  if (!sub) return;
+  const { error } = await supabase.rpc('reminders_device_off', { p_endpoint: sub.endpoint });
   if (error) throw error;
 }
 

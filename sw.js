@@ -10,9 +10,9 @@
 // - Nothing else is touched: no /api/ calls (the Supabase settings), no
 //   Supabase calls (sign-in, data, photos), nothing that isn't a GET. Those
 //   always go straight to the network, so sign-in and data are never stale.
-// - It also shows phone notifications (score changes) sent by the edge
-//   function notify-score, and opens the app when one is tapped.
-const CACHE = 'flawless-v4';
+// - It also shows phone notifications (score changes, reminders) sent by the edge
+//   functions notify-score and send-reminders, and opens the app when one is tapped.
+const CACHE = 'flawless-v5';
 
 // The app shell, saved at install time so the app opens offline.
 const SHELL = [
@@ -33,6 +33,7 @@ const SHELL = [
   '/timer.js',
   '/school.js',
   '/today.js',
+  '/reminders.js',
   '/push.js',
   '/math.js',
   '/math-tex.js',
@@ -136,7 +137,12 @@ self.addEventListener('notificationclick', (event) => {
   event.waitUntil((async () => {
     const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const open = wins.find((w) => new URL(w.url).origin === self.location.origin);
-    if (open) return open.focus();
+    if (open) {
+      const w = await open.focus();
+      // A reminder opens "היום שלי" (/?go=today): load it in the open app too.
+      if (url !== new URL('/', self.location.origin).href && w && 'navigate' in w) return w.navigate(url).catch(() => w);
+      return w;
+    }
     return self.clients.openWindow(url);
   })());
 });

@@ -104,7 +104,11 @@ if (!config && !navigator.onLine) {
     }
     // A photo asked for on another device (a written question) can be taken here (phone.js).
     if (me.is_admin || me.status === 'approved') startWatching(supabase);
-    if (me.is_admin) return renderAdmin(view, supabase, me, isCurrent);
+    // A reminder's notification opens /?go=today: the admin's "My day" tab (a member's home
+    // starts with "היום שלי" anyway).
+    const goToday = new URLSearchParams(window.location.search).get('go') === 'today';
+    if (goToday) history.replaceState(null, '', window.location.pathname);
+    if (me.is_admin) return renderAdmin(view, supabase, me, isCurrent, goToday ? 'today' : null);
     if (me.status === 'approved') return renderMemberHome(view, supabase, isCurrent);
     if (me.status === 'pending') return renderPending(view, supabase, me, showApp);
     const meta = sessionData.session.user.user_metadata || {};
