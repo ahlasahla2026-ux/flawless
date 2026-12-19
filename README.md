@@ -192,6 +192,7 @@ Then redeploy (Deployments > ... > Redeploy) so the function picks them up.
    [`0015_history_coach.sql`](supabase/migrations/0015_history_coach.sql) and
    [`0016_history_coach_data.sql`](supabase/migrations/0016_history_coach_data.sql) (the answer coach, made by
    `supabase/tools/history_coach_sql.py` from `supabase/content/history_coach.json`).
+   Then [`0020_activity_roles.sql`](supabase/migrations/0020_activity_roles.sql) (a role for each person on an activity).
 7. Optional check: **Table Editor** now lists `flawless_admins`, `members`, `activities`, `activity_members`,
    `trip_details`, `trip_plan` and `learning_path_details`, each marked as protected by RLS.
 
