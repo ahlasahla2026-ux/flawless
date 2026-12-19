@@ -139,3 +139,9 @@ grant execute on function public.push_subscribe(uuid, text, text, text), public.
       public.push_is_on(uuid, text)
   to authenticated;
 grant execute on function public.push_targets(uuid), public.push_claim_match(uuid, text) to service_role;
+
+-- The edge function notify-score reads and writes these with the service role,
+-- which this project doesn't give table rights by default.
+grant select, insert, update on public.push_keys to service_role;
+grant select, delete on public.push_subscriptions to service_role;
+grant select on public.tournament_matches, public.tournament_details to service_role;
