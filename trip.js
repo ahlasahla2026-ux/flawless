@@ -4,7 +4,8 @@
 // tickets and QR codes (trip-files.js, 0025), kept on the phone for offline use.
 // Everyone on the trip sees it. A planner on the trip (and the admin) changes it
 // and asks about it (trip-ask.js); a traveller only looks (0029). The database
-// enforces that, not this page.
+// enforces that, not this page. The People tab (trip-people.js, 0034) shows where
+// everyone on the trip is, for those who chose to share it.
 //
 // The map (tripmap.js) shows every plan item whose place has been found, as a
 // numbered pin in its day's colour. A place is looked up once, when a planner
@@ -20,6 +21,7 @@ import { askBar } from './trip-ask.js';
 import { openCosts } from './trip-costs.js';
 import { loadTodos, todoTab, openCount } from './trip-todos.js';
 import { openTripEmail } from './trip-email.js';
+import { peopleTab, resumeSharing, isSharing } from './trip-people.js';
 
 const MAX_DAYS = 60; // a longer trip shows only the days that have something planned
 const dayFmt = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
@@ -90,6 +92,9 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
   let tab = 'plan';          // 'plan', 'files' (every file, by date) or 'todo' (the to-do list)
   let todos = [];            // the trip's to-dos (trip_todos); todosOk is false before 0032 ran
   let todosOk = false;
+  let peopleCtl = null;      // the People tab (trip-people.js) while it's on screen
+  const stopPeople = () => { if (peopleCtl) { peopleCtl.stop(); peopleCtl = null; } };
+  if (!offline && supabase) resumeSharing(supabase, trip);
 
   async function loadPlan() {
     const ask = (cols) => supabase.from('trip_plan').select(cols).eq('activity_id', trip.id)
@@ -151,6 +156,7 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
     const seq = ++drawSeq;
     const scrollY = window.scrollY;
     if (mapCtl) { mapCtl.remove(); mapCtl = null; }
+    stopPeople();
     if (!keepScroll) view.replaceChildren(el('p', { class: 'muted center' }, 'Loading\u2026'));
     const items = await load();
     if (seq !== drawSeq) return;
@@ -224,8 +230,10 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
 
     const showFiles = filesOk && tab === 'files';
     const showTodos = todosOk && tab === 'todo';
+    const showPeople = !offline && tab === 'people';
+    if (showPeople) peopleCtl = peopleTab({ supabase, trip });
     const openItem = (i) => (filesOk ? itemView(days, i) : itemSheet(days, i));
-    mapSection = hasPlaces && !showFiles && !showTodos ? mapPanel(seq, days, stops, missing) : null;
+    mapSection = hasPlaces && !showFiles && !showTodos && !showPeople ? mapPanel(seq, days, stops, missing) : null;
     // A planner's chat box at the bottom: ask about the trip, and + to add photos,
     // camera shots or files (under "Not placed yet"; an item's own sheet adds straight to it).
     const bar = canPlan ? askBar({
@@ -247,8 +255,8 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
     view.replaceChildren(el('div', { class: 'trip' + (bar ? ' with-ask' : '') },
       backButton(),
       hero(),
-      filesOk || todosOk ? tabs() : null,
-      ...(showFiles ? [filesTab(items, days)] : showTodos ? [todoTab({
+      filesOk || todosOk || !offline ? tabs() : null,
+      ...(showPeople ? [peopleCtl.node] : showFiles ? [filesTab(items, days)] : showTodos ? [todoTab({
         supabase, trip, todos, items, canEdit: canPlan, today,
         onChange: () => draw({ keepScroll: true }), onOpenItem: openItem,
       })] : [
@@ -275,7 +283,7 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
     }
   }
 
-  // Plan | Files | To-do
+  // Plan | Files | To-do | People
   function tabs() {
     const tabBtn = (id, label) => el('button', {
       type: 'button', role: 'tab', class: 'ttab', 'aria-selected': String(tab === id),
@@ -284,7 +292,8 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
     return el('nav', { class: 'ttabs', role: 'tablist' },
       tabBtn('plan', '\uD83D\uDDD3\uFE0F Plan'),
       filesOk ? tabBtn('files', `\uD83D\uDCCE Files${files.length ? ` (${files.length})` : ''}`) : null,
-      todosOk ? tabBtn('todo', `\u2705 To-do${openCount(todos) ? ` (${openCount(todos)})` : ''}`) : null);
+      todosOk ? tabBtn('todo', `\u2705 To-do${openCount(todos) ? ` (${openCount(todos)})` : ''}`) : null,
+      offline ? null : tabBtn('people', `\uD83D\uDC65 People${isSharing(trip.id) ? ' \uD83D\uDCCD' : ''}`));
   }
 
   // Every file of the trip, by the day it's for, with what it is: booking PDFs,
@@ -478,7 +487,7 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
   }
 
   function backButton() {
-    return el('button', { type: 'button', class: 'secondary small back', onclick: onBack }, '\u2190 Back');
+    return el('button', { type: 'button', class: 'secondary small back', onclick: () => { stopPeople(); onBack(); } }, '\u2190 Back');
   }
 
   function hero() {
@@ -499,6 +508,7 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
         type: 'button', class: 'thero-translate',
         onclick: () => {
           if (mapCtl) { mapCtl.remove(); mapCtl = null; }
+          stopPeople();
           drawSeq += 1; // a map still loading is dropped
           openTranslator(view, supabase, trip, { items: planItems, onBack: () => draw() });
         },

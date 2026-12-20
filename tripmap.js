@@ -83,6 +83,8 @@ const hhmm = (t) => (t ? t.slice(0, 5) : '');
 //   focus(id)     centre on one item's pin and open it
 //   pick(onPick)  planners: the next tap on the map is a spot, onPick({ lat, lng }); returns cancel()
 //   locate()      show where this phone is (asks for permission on first use)
+//   people(list)  the people sharing where they are (trip-people.js), over the plan's pins
+//   focusPerson(id) centre on one person and open them
 //   remove()      take the map down
 // filesOf(id) -> { count, passes } for a plan item's files (trip-files.js); onOpenFiles(item)
 // opens them. A pin with files carries a small 📎 (or 🎫 for a ticket).
@@ -105,6 +107,8 @@ export async function makeTripMap(box, { onMovePin, filesOf = () => null, onOpen
   }
   const layer = L.layerGroup().addTo(map);
   const pins = new Map(); // item id -> marker
+  const people = L.layerGroup().addTo(map);
+  const folks = new Map(); // user id -> marker
   let me = null;
   // Leaflet measures its box when it starts; the box may not have had its size yet.
   setTimeout(() => map.invalidateSize(), 0);
@@ -139,6 +143,21 @@ export async function makeTripMap(box, { onMovePin, filesOf = () => null, onOpen
     // a number or a star, and a fixed emoji: nothing typed by people
     const html = `<span class="mpin${badge ? ' has-files' : ''}" style="--c:${stop.color}"><b>${label}</b></span>${badge}`;
     return L.divIcon({ html, className: 'mpin-wrap', iconSize: [30, 30], iconAnchor: [15, 36], popupAnchor: [0, -32] });
+  }
+
+  // A person's pin: their initials in a circle of their colour. The initials are put in as
+  // text (not HTML), since names are typed by people.
+  function personIcon(p) {
+    const dot = el('span', { class: 'mperson' + (p.stale ? ' stale' : '') + (p.me ? ' me' : ''), style: `--c:${p.color}` },
+      el('b', {}, p.initials));
+    return L.divIcon({ html: dot, className: 'mperson-wrap', iconSize: [34, 34], iconAnchor: [17, 17], popupAnchor: [0, -16] });
+  }
+  function personPopup(p) {
+    return el('div', { class: 'mpop' },
+      el('div', { class: 'mpop-title' }, p.me ? `${p.name} (you)` : p.name),
+      el('div', { class: 'mpop-when' }, p.when),
+      p.me ? null : el('div', { class: 'mpop-actions' },
+        el('a', { href: directionsLink(p.lat, p.lng), target: '_blank', rel: 'noopener noreferrer' }, 'Directions')));
   }
 
   return {
@@ -191,6 +210,31 @@ export async function makeTripMap(box, { onMovePin, filesOf = () => null, onOpen
           resolve();
         }, () => reject(new Error('Location is off for this site')), { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
       });
+    },
+    // People on the trip who share where they are (trip-people.js): a round pin with
+    // their initials, greyed when the spot is old. fit: zoom to show them all.
+    people(list, { fit = false } = {}) {
+      people.clearLayers();
+      folks.clear();
+      for (const p of list) {
+        const m = L.marker([p.lat, p.lng], { icon: personIcon(p), title: p.name, keyboard: true, zIndexOffset: p.me ? 1000 : 500 });
+        m.bindPopup(() => personPopup(p), { maxWidth: 240 });
+        m.addTo(people);
+        folks.set(p.user_id, m);
+        if (p.accuracy_m && p.accuracy_m > 30 && p.accuracy_m < 5000) {
+          L.circle([p.lat, p.lng], { radius: p.accuracy_m, color: p.color, weight: 1, opacity: 0.5, fillOpacity: 0.08, interactive: false }).addTo(people);
+        }
+      }
+      if (!fit || !list.length) return;
+      if (list.length === 1) map.setView([list[0].lat, list[0].lng], 15);
+      else map.fitBounds(L.latLngBounds(list.map((p) => [p.lat, p.lng])), { padding: [40, 40], maxZoom: 16 });
+    },
+    focusPerson(id) {
+      const m = folks.get(id);
+      if (!m) return false;
+      map.setView(m.getLatLng(), Math.max(map.getZoom(), 16));
+      m.openPopup();
+      return true;
     },
     remove() { map.remove(); },
   };
