@@ -448,10 +448,14 @@ The edge function `trip-mail` takes an email only from someone on the trip or th
 in their own Gmail), and reads it by rules, with no AI and nothing sent elsewhere (`supabase/functions/trip-mail/parse.ts`):
 the kind of booking (flight, hotel, train, cruise, car, ticket), the booking number after its label (English,
 Hebrew and Japanese labels), the dates in common English, Hebrew, Japanese and numeric formats, and flight
-numbers. It then scores each plan item by date, kind, flight number and the item's own words, and puts the email on
+numbers, from the email's text and from the text inside its PDFs (a Booking.com confirmation keeps its dates and
+hotel only in the PDF; read with [unpdf](https://github.com/unjs/unpdf) inside the function). It then scores each plan
+item by date, kind, flight number and the item's own words, and puts the email on
 the best one. A round trip goes on its first leg, with a note naming the others. When two items score too close,
 or none fits, the email waits at the top of the trip as **Not placed yet**, where anyone on the trip moves it with
 ⋯. It keeps the email's text, its PDFs, and pictures that look like a QR code (square ones; logos are left out).
+**🔄 Read the emails again** on that box reads those emails once more from their stored text and PDFs
+([`0027_trip_mail_reread.sql`](supabase/migrations/0027_trip_mail_reread.sql)); files someone already moved by hand stay put.
 
 An AI reader (for example Claude) would place more emails correctly, read the times and seats, and pull a QR code
 out of a PDF. It isn't switched on: it would use the paid Claude key.

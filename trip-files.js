@@ -95,6 +95,18 @@ export async function uploadFiles(supabase, tripId, planId, fileList, onStep) {
   return added;
 }
 
+// Read forwarded emails again (edge function trip-mail, 0027), e.g. after the reader
+// learned to read PDFs. Returns how many were placed on a plan item.
+export async function rereadMails(supabase, mailIds) {
+  let placed = 0;
+  for (const id of new Set(mailIds)) {
+    const { data, error } = await supabase.functions.invoke('trip-mail', { body: { action: 'reread', mail_id: id } });
+    if (error) { toast('The email couldn\u2019t be read again. Try later.', true); return placed; }
+    if (data?.placed_on) placed += 1;
+  }
+  return placed;
+}
+
 export async function deleteFile(supabase, f) {
   const { data, error } = await supabase.from('trip_files').delete().eq('id', f.id).select('id');
   if (error) { toast(error.message, true); return false; }

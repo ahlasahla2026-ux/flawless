@@ -118,6 +118,14 @@ export function findDates(text: string, trip: Trip = {}): string[] {
     const mon = HE_MONTHS[m[2]];
     add(m.index, iso(m[3] ? +m[3] : guessYear(mon, trip), mon, +m[1]));
   }
+  // Hebrew text taken out of a PDF can come out letter by letter backwards
+  // ("2027 לירפאב 8" for "8 באפריל 2027").
+  const reversed = Object.keys(HE_MONTHS).map((k) => [...k].reverse().join(""));
+  const heBack = new RegExp(`(?:(20\\d\\d)\\s*,?\\s*)?(${reversed.join("|")})(?:ב|ל)?\\s*(\\d{1,2})(?!\\d)`, "g");
+  while ((m = heBack.exec(t))) {
+    const mon = HE_MONTHS[[...m[2]].reverse().join("")];
+    add(m.index, iso(m[1] ? +m[1] : guessYear(mon, trip), mon, +m[3]));
+  }
 
   // 08/04/2027: day first (as in Israel and Europe), unless that can't be a date,
   // or only the month-first reading falls in the trip.
@@ -183,7 +191,7 @@ export function findFlights(text: string): string[] {
 
 const KIND_WORDS: Record<Exclude<Kind, "other">, RegExp> = {
   flight: /\b(flights?|airlines?|airways|boarding pass|e-?ticket|itinerary receipt|departure|arrival|pnr|baggage|airport)\b|טיסה|טיסות|航空|搭乗/gi,
-  hotel: /\b(hotels?|check-?in|check-?out|rooms?|nights?|guests?|booking\.com|agoda|ryokan|accommodation|property)\b|מלון|לינה|ホテル|宿泊|旅館/gi,
+  hotel: /\b(hotels?|check-?in|check-?out|rooms?|nights?|guests?|booking\.com|agoda|ryokan|accommodation|property|apartment|suites?)\b|מלון|לינה|חדר|לילות|אורחים|צ['׳]ק[-\s]?(?:אין|אאוט)|ןיא[-\s]?ק['׳]צ|ホテル|宿泊|旅館|チェックイン/gi,
   train: /\b(trains?|rail(?:way)?|shinkansen|jr pass|platform|seat reservation|car no|smart ex|ekinet|station)\b|רכבת|新幹線|列車|乗車/gi,
   cruise: /\b(cruises?|ship|cabin|stateroom|embark\w*|disembark\w*|sail(?:ing)?|holland america|princess cruises|royal caribbean)\b|שייט|קרוז|クルーズ/gi,
   car: /\b(car rental|rent(?:al)? a car|pick-?up location|drop-?off|vehicle)\b|השכרת רכב|レンタカー/gi,
