@@ -84,7 +84,9 @@ const hhmm = (t) => (t ? t.slice(0, 5) : '');
 //   pick(onPick)  admins: the next tap on the map is a spot, onPick({ lat, lng }); returns cancel()
 //   locate()      show where this phone is (asks for permission on first use)
 //   remove()      take the map down
-export async function makeTripMap(box, { onMovePin } = {}) {
+// filesOf(id) -> { count, passes } for a plan item's files (trip-files.js); onOpenFiles(item)
+// opens them. A pin with files carries a small 📎 (or 🎫 for a ticket).
+export async function makeTripMap(box, { onMovePin, filesOf = () => null, onOpenFiles = null } = {}) {
   const L = await loadLeaflet();
   const map = L.map(box, { zoomControl: true, attributionControl: true, maxZoom: 19 });
   map.setView([20, 0], 2);
@@ -114,14 +116,28 @@ export async function makeTripMap(box, { onMovePin } = {}) {
       i.at || stop.day ? el('div', { class: 'mpop-when' }, [hhmm(i.at), stop.number ? `Stop ${stop.number}` : 'Idea'].filter(Boolean).join(' \u00b7 ')) : null,
       i.place ? el('div', { class: 'mpop-place' }, i.place) : null,
       i.notes ? el('div', { class: 'mpop-notes' }, i.notes.length > 160 ? `${i.notes.slice(0, 157)}\u2026` : i.notes) : null,
+      filesButton(i),
       el('div', { class: 'mpop-actions' },
         el('a', { href: directionsLink(stop.lat, stop.lng), target: '_blank', rel: 'noopener noreferrer' }, 'Directions'),
         onMovePin ? el('button', { type: 'button', class: 'linkish', onclick: () => { map.closePopup(); onMovePin(i); } }, 'Move pin') : null));
   }
 
+  // The item's files in its popup: "🎫 2 tickets · 📎 3 files", opening them.
+  function filesButton(item) {
+    const f = filesOf(item.id);
+    if (!f || !f.count || !onOpenFiles) return null;
+    const text = [f.passes ? `\uD83C\uDFAB ${f.passes === 1 ? '1 ticket' : `${f.passes} tickets`}` : null,
+      f.count - f.passes ? `\uD83D\uDCCE ${f.count - f.passes === 1 ? '1 file' : `${f.count - f.passes} files`}` : null]
+      .filter(Boolean).join(' \u00b7 ');
+    return el('button', { type: 'button', class: 'mpop-files', onclick: () => { map.closePopup(); onOpenFiles(item); } }, text);
+  }
+
   function icon(stop) {
     const label = stop.number ? String(stop.number) : '\u2605';
-    const html = `<span class="mpin" style="--c:${stop.color}"><b>${label}</b></span>`; // a number or a star: nothing typed by people
+    const f = filesOf(stop.item.id);
+    const badge = f && f.count ? `<i class="mpin-file">${f.passes ? '\uD83C\uDFAB' : '\uD83D\uDCCE'}</i>` : '';
+    // a number or a star, and a fixed emoji: nothing typed by people
+    const html = `<span class="mpin${badge ? ' has-files' : ''}" style="--c:${stop.color}"><b>${label}</b></span>${badge}`;
     return L.divIcon({ html, className: 'mpin-wrap', iconSize: [30, 30], iconAnchor: [15, 36], popupAnchor: [0, -32] });
   }
 
