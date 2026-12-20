@@ -261,23 +261,57 @@ function avgSeconds(subjects, since) {
 const perDay = (sec) => (sec < 30 ? 'none yet' : `${fmtMinutes(sec)} a day`);
 const testWhen = (t) => (t.days_left === 0 ? 'test today' : t.days_left === 1 ? 'test tomorrow' : `test in ${t.days_left} days`);
 
+// Effort, 0 to 100: how much of the plan's daily steps were done on the plan days before today.
+// A finished day counts in full; a missed day counts its parts: half for the practice (rounds
+// answered out of those asked, or the test handed in), half for the written question (checked).
+// A day with no written question counts the practice alone. Today doesn't count until it's over.
+function dayCredit(p) {
+  const practice = p.kind === 'practice' || p.kind === 'simulation'
+    ? (p.test_done ? 1 : 0)
+    : Math.min(1, (p.answers || 0) / (p.need || 1));
+  if (!p.written_needed) return practice;
+  return practice / 2 + (p.written?.state === 'checked' ? 0.5 : 0);
+}
+function effortOf(subjects) {
+  let days = 0;
+  let credit = 0;
+  for (const s of subjects) {
+    const t = s.test;
+    if (!t || !t.past_days) continue;
+    const missed = t.skipped || [];
+    days += t.past_days;
+    credit += (t.past_days - missed.length) + missed.reduce((n, p) => n + dayCredit(p), 0);
+  }
+  return days ? { score: Math.round((100 * credit) / days), days } : null;
+}
+
 function studentCard(member, data) {
   const name = firstName(member);
   const subjects = data?.subjects || [];
   const since = data?.tracking_since;
-  const next = subjects.filter((s) => s.test && s.test.days_left >= 0)
-    .sort((a, b) => a.test.days_left - b.test.days_left)[0];
+  // Every test in the next 7 days, nearest first (or just the nearest one, if none is that close).
+  const ahead = subjects.filter((s) => s.test && s.test.days_left >= 0)
+    .sort((a, b) => a.test.days_left - b.test.days_left);
+  const soon = ahead.filter((s) => s.test.days_left <= 7);
+  const tests = soon.length ? soon : ahead.slice(0, 1);
+  const effort = effortOf(subjects);
   const head = el('div', { class: 'pc-head' }, avatar(member), el('h2', {}, displayName(member)));
   if (!data) return el('section', { class: 'panel pcard' }, head, el('p', { class: 'muted' }, 'This couldn\u2019t be loaded.'));
   if (!subjects.length) return el('section', { class: 'panel pcard' }, head, el('p', { class: 'muted' }, `${name} isn\u2019t a student on your paths yet.`));
 
+  const testTile = (sub) => el('div', { class: 'pc-num' },
+    el('div', { class: 'pc-val' }, String(sub.test.readiness.number)),
+    el('div', { class: 'pc-lbl' }, `Ready for ${sub.name.split(':')[0]}`),
+    el('div', { class: 'pc-sub' }, `${testWhen(sub.test)} \u00b7 ${fmtDay(sub.test.date)}`));
   const big = el('div', { class: 'pc-big' },
-    next
-      ? el('div', { class: 'pc-num' },
-        el('div', { class: 'pc-val' }, String(next.test.readiness.number)),
-        el('div', { class: 'pc-lbl' }, `Ready for ${next.name.split(':')[0]}`),
-        el('div', { class: 'pc-sub' }, `${testWhen(next.test)} \u00b7 ${fmtDay(next.test.date)}`))
+    tests.length ? tests.map(testTile)
       : el('div', { class: 'pc-num' }, el('div', { class: 'pc-val' }, '\u2013'), el('div', { class: 'pc-lbl' }, 'No test coming up')),
+    el('div', { class: 'pc-num' },
+      el('div', { class: 'pc-val' }, effort ? String(effort.score) : '\u2013'),
+      el('div', { class: 'pc-lbl' }, 'Effort'),
+      el('div', { class: 'pc-sub' }, effort
+        ? 'of the plan done, days so far'
+        : 'counted from the first plan day that ends')),
     el('div', { class: 'pc-num' },
       el('div', { class: 'pc-val' }, !since ? '\u2013'
         : (() => { const m = Math.round(avgSeconds(subjects, since) / 60); return m < 1 ? '0' : String(m); })()),
@@ -292,6 +326,7 @@ function studentCard(member, data) {
     const n7 = answers7(s);
     const bits = [
       s.test ? `ready ${s.test.readiness.number}` : null,
+      effortOf([s]) ? `effort ${effortOf([s]).score}` : null,
       s.test && s.test.days_left >= 0 ? testWhen(s.test) : null,
       n7 ? `${n7} answers in 7 days` : 'no answers in 7 days',
       since ? perDay(avgSeconds([s], since)) : null,
