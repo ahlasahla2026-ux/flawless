@@ -10,11 +10,13 @@
 // - Nothing else is touched: no /api/ calls (the Supabase settings), no
 //   Supabase calls (sign-in, data, photos), nothing that isn't a GET. Those
 //   always go straight to the network, so sign-in and data are never stale.
-// - Map tiles and place searches (OpenStreetMap) are never saved: its rules
-//   don't allow keeping tiles for offline use. The trip map needs a connection.
+// - Map tiles, the map style and place searches (OpenStreetMap, VersaTiles) are
+//   never saved: their rules don't allow keeping tiles for offline use. The trip
+//   map needs a connection. MapLibre (vendor/maplibre, about 1 MB) is left out of
+//   the install too, so the app stays quick to install.
 // - It also shows phone notifications (score changes, reminders) sent by the edge
 //   functions notify-score and send-reminders, and opens the app when one is tapped.
-const CACHE = 'flawless-v6';
+const CACHE = 'flawless-v7';
 
 // The app shell, saved at install time so the app opens offline.
 const SHELL = [
@@ -29,6 +31,7 @@ const SHELL = [
   '/trip.js',
   '/places.js',
   '/tripmap.js',
+  '/mapstyle.js',
   '/vendor/leaflet/leaflet.js',
   '/vendor/leaflet/leaflet.css',
   '/learn.js',
