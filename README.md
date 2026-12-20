@@ -63,7 +63,10 @@ After signing in:
   progress card. Effort (0–100) is the share of the plan's daily steps done on the plan days before today: a
   finished day counts in full, a missed one half for its practice (rounds answered out of those asked, or the test
   handed in) and half for its written question.
-  A trip has participant and a tournament follower for now; a new role is one more entry in `activity_roles()`
+  A trip has **traveller** (the default: sees the trip, its files and tickets, offline too, and uses the Live
+  translator, read only) and **planner** (also changes the trip: its details, plan and map pins, files, its email
+  address, and asks about it in the chat; [`0029_trip_roles.sql`](supabase/migrations/0029_trip_roles.sql)).
+  A tournament has follower. A new role is one more entry in `activity_roles()`
   ([`0020_activity_roles.sql`](supabase/migrations/0020_activity_roles.sql)) and in `activities.js`.
 - **Literature: Antigone, scenes 2–3** is a third learning path, for the quiz on 22.12.2026. 3 lessons (terms
   of tragedy, scene 2, scene 3), 12 topics with study notes (summary, terms, characters, key lines in free
@@ -232,7 +235,11 @@ Then redeploy (Deployments > ... > Redeploy) so the function picks them up.
    (see Live translator below). For trip files and emailed confirmations:
    [`0025_trip_files.sql`](supabase/migrations/0025_trip_files.sql) (it also makes the private Storage bucket
    `trip-files`) and the edge function `trip-mail` with JWT verification off
-   (`supabase functions deploy trip-mail --no-verify-jwt`; see Trip files below).
+   (`supabase functions deploy trip-mail --no-verify-jwt`; see Trip files below). Then
+   [`0026`](supabase/migrations/0026_trip_languages.sql) to [`0028`](supabase/migrations/0028_trip_files_delete_emailed.sql),
+   [`0029_trip_roles.sql`](supabase/migrations/0029_trip_roles.sql) (planners and travellers),
+   and for the trip chat [`0030_trip_ask.sql`](supabase/migrations/0030_trip_ask.sql) and the edge function
+   `trip-ask` (with JWT verification on; see Ask about the trip below).
 7. Optional check: **Table Editor** now lists `flawless_admins`, `members`, `activities`, `activity_members`,
    `trip_details`, `trip_plan` and `learning_path_details`, each marked as protected by RLS.
 
@@ -417,18 +424,20 @@ The icons are drawn by `tools/icons.py` (needs Python with Pillow): `python3 too
 ## Trip files: confirmations, tickets and QR codes
 
 Every plan item on a trip can hold files: a booking confirmation (PDF), a screenshot of a ticket or a QR code.
-Anyone on the trip taps an item to see its files and to add one (`trip-files.js`), with **+ Add photos, camera or
-files**: a small menu like a chat's + button (Photos from the gallery, the Camera, or Files). The round **+** at the
-bottom of the trip does the same for the whole trip: what it adds waits under **Not placed yet**, to be put on an
-item with ⋯. An item with files shows it in the list (🎫 for tickets, 📎 and a count for other files,
+Anyone on the trip taps an item to see its files; a planner adds one there (`trip-files.js`), with **+ Add photos,
+camera or files**: a small menu like a chat's + button (Photos from the gallery, the Camera, or Files). The **+** in
+the chat box at the bottom of the trip does the same for the whole trip: what it adds waits under **Not placed
+yet**, to be put on an item with ⋯. The trip's **📎 Files** tab lists every file by the day it's for (its item's
+day, or the first date its email mentions), each with what is known about it: the kind of booking, its dates and
+booking number, the item it's on, and whether it was emailed or added, and when. Tapping one opens it (tickets
+full screen); it works offline too. An item with files shows it in the list (🎫 for tickets, 📎 and a count for other files,
 each opening them) and on the map (a small 🎫 or 📎 on its pin, and a button in its pin's bubble). A picture is shown as a
 **ticket** by default: 🎫 on the item opens it full screen, black on white, with the screen kept on and a swipe
 between tickets (one per person, each with a name). A PDF opens in the phone's own viewer. Files sit in the private
 Storage bucket `trip-files` under the trip's id; the bucket's rules let only the people on that trip (and the admin)
 read or add them, so there are no public links ([`0025_trip_files.sql`](supabase/migrations/0025_trip_files.sql)).
-Whoever added a file, or the admin, can delete it; anyone on the trip can move it to another item, and can delete
-a file that came by email (with ⋯ on the file, one file or the whole email;
-[`0028_trip_files_delete_emailed.sql`](supabase/migrations/0028_trip_files_delete_emailed.sql)).
+A planner can move a file to another item and delete it (with ⋯ on the file, one file or a whole email's files);
+a traveller only opens them ([`0029_trip_roles.sql`](supabase/migrations/0029_trip_roles.sql)).
 
 **Offline:** each time someone opens the trip with a connection, its plan and every file are saved on that phone
 (Cache Storage `trip-offline`, kept apart from the app's own cache). With no connection the app opens to
@@ -437,7 +446,7 @@ removes what was saved. The map and the Live translator still need a connection.
 
 ### Email confirmations to a trip
 
-The admin taps **📧 Email confirmations to this trip** on the trip, then **Turn it on**. That makes the trip's
+A planner (or the admin) taps **📧 Email confirmations to this trip** on the trip, then **Turn it on**. That makes the trip's
 secret address (`…/functions/v1/trip-mail?key=…`; only its SHA-256 hash is kept, in `trip_inbox`) and shows it
 once, inside a ready-to-paste Gmail script:
 
@@ -450,7 +459,7 @@ once, inside a ready-to-paste Gmail script:
   address as its inbound webhook. Its free plan is 100 emails a month in total.
 - Cloudflare Email Routing (free) would need a domain of our own on Cloudflare, so it isn't used.
 
-The edge function `trip-mail` takes an email only from someone on the trip or the admin (or one the family labelled
+The edge function `trip-mail` takes an email only from a planner on the trip or the admin (or one the family labelled
 in their own Gmail), and reads it by rules, with no AI and nothing sent elsewhere (`supabase/functions/trip-mail/parse.ts`):
 the kind of booking (flight, hotel, train, cruise, car, ticket), the booking number after its label (English,
 Hebrew and Japanese labels), the dates in common English, Hebrew, Japanese and numeric formats, and flight
@@ -458,13 +467,27 @@ numbers, from the email's text and from the text inside its PDFs (a Booking.com 
 hotel only in the PDF; read with [unpdf](https://github.com/unjs/unpdf) inside the function). It then scores each plan
 item by date, kind, flight number and the item's own words, and puts the email on
 the best one. A round trip goes on its first leg, with a note naming the others. When two items score too close,
-or none fits, the email waits at the top of the trip as **Not placed yet**, where anyone on the trip moves it with
+or none fits, the email waits at the top of the trip as **Not placed yet**, where a planner moves it with
 ⋯. It keeps the email's text, its PDFs, and pictures that look like a QR code (square ones; logos are left out).
 **🔄 Read the emails again** on that box reads those emails once more from their stored text and PDFs
 ([`0027_trip_mail_reread.sql`](supabase/migrations/0027_trip_mail_reread.sql)); files someone already moved by hand stay put.
 
-An AI reader (for example Claude) would place more emails correctly, read the times and seats, and pull a QR code
-out of a PDF. It isn't switched on: it would use the paid Claude key.
+Placing emails stays rule-based. Claude is used only in the chat below, when someone asks.
+
+## Ask about the trip
+
+A planner sees a chat box at the bottom of the trip: **Ask about the trip…** (`trip-ask.js`), for example "when do
+we check in in Kyoto?" or "מה מספר ההזמנה של הרכבת?". The edge function `trip-ask`
+([`supabase/functions/trip-ask`](supabase/functions/trip-ask)) checks that the person is a planner on that trip,
+then sends Claude (Haiku, with the same `ANTHROPIC_API_KEY` as the translator) the question, the last few questions
+and answers, and that trip only: its dates and notes, its plan, and the text of its confirmations (emailed text and
+PDFs). A PDF is read once and its text kept in `trip_file_text`; pictures are named, not read. The answer comes in
+the question's language, with buttons for the plan items it's about. The question and the answer aren't kept.
+Each trip has 40 questions per 24 hours (`TRIP_ASK_DAILY`), counted in `trip_ask_usage`
+([`0030_trip_ask.sql`](supabase/migrations/0030_trip_ask.sql)); a question that fails doesn't count. At Haiku's
+price ($0.10 per million tokens in, $0.50 out) a question with a full trip is roughly 10,000 to 30,000 tokens in,
+so well under a cent. `TRIP_ASK_MODEL` changes the model. Deploy with JWT verification on
+(`supabase functions deploy trip-ask`).
 
 ## Who can do what (enforced in the database)
 
@@ -474,16 +497,17 @@ out of a PDF. It isn't switched on: it would use the paid Claude key.
 | See own request | | yes | yes | yes |
 | See all requests and people | | | | yes |
 | Approve or decline | | | | yes |
-| Add and change activities (and a trip's plan) | | | | yes |
+| Add and change activities | | | | yes |
+| Change a trip's details and plan, ask about it | | | planners on that trip | yes |
 | Assign people | | | | yes |
 | See activities | | | only their own | all |
 | Remove people (not admins) | | | | yes |
 | Practise a path, see own progress | | | on their own paths | all paths |
 | Set a path's test date and lessons | | | | yes |
 | See a child's school dashboard (time, exercises, readiness) | | | | yes |
-| See a trip's files, add them, move them | | | on their own trips | all trips |
-| Delete a trip file | | | the ones they added, and emailed ones | all |
-| Turn on a trip's email address | | | | yes |
+| See a trip's files | | | on their own trips | all trips |
+| Add, move and delete a trip's files | | | planners on that trip | all trips |
+| Turn on a trip's email address | | | planners on that trip | yes |
 
 A declined request takes that person off all activities. They can ask again later.
 Removing someone deletes their membership and assignments but keeps their sign-in account, so if they sign in again they see **Join flawless** and can ask again.

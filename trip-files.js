@@ -17,12 +17,12 @@ const MAX_BYTES = 15 * 1024 * 1024;
 export const ACCEPT = 'application/pdf,image/png,image/jpeg,image/webp,image/gif,image/heic,image/heif';
 
 const FILE_COLS = 'id, plan_id, mail_id, path, name, mime, size, show_as, label, source, added_by, created_at, ' +
-  'trip_mail(subject, sender, kind, booking_ref)';
+  'trip_mail(subject, sender, kind, booking_ref, dates, received_at)';
 
 export const isImage = (f) => /^image\//.test(f.mime);
 export const isPass = (f) => f.show_as === 'pass' && isImage(f);
 
-const KIND_ICON = { flight: '\u2708\uFE0F', hotel: '\uD83C\uDFE8', train: '\uD83D\uDE86', cruise: '\uD83D\uDEA2', car: '\uD83D\uDE97', ticket: '\uD83C\uDFAB', other: '\uD83D\uDCE7' };
+export const KIND_ICON = { flight: '\u2708\uFE0F', hotel: '\uD83C\uDFE8', train: '\uD83D\uDE86', cruise: '\uD83D\uDEA2', car: '\uD83D\uDE97', ticket: '\uD83C\uDFAB', other: '\uD83D\uDCE7' };
 
 export function fileIcon(f) {
   if (isPass(f)) return '\uD83C\uDFAB';
@@ -30,6 +30,33 @@ export function fileIcon(f) {
   if (isImage(f)) return '\uD83D\uDDBC\uFE0F';
   if (f.mime === 'text/plain' && f.source === 'email') return '\uD83D\uDCE7';
   return '\uD83D\uDCCE';
+}
+
+const KIND_WORD = { flight: 'Flight', hotel: 'Hotel', train: 'Train', cruise: 'Cruise', car: 'Car', ticket: 'Ticket', other: 'Booking' };
+const shortDate = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' });
+const fmtShort = (iso) => {
+  const d = typeof iso === 'string' && /^\d{4}-\d{2}-\d{2}/.test(iso) ? new Date(`${iso.slice(0, 10)}T12:00:00`) : null;
+  return d && !Number.isNaN(d.getTime()) ? shortDate.format(d) : '';
+};
+
+// What a file is for, from what is already known about it (no AI): the day it belongs to
+// (its plan item's day, else the first date its email mentions), and a short line:
+// "🏨 Hotel · 25 Apr – 27 Apr · On: Hotel: MIMARU SUITES Kyoto Central · Emailed 20 Dec".
+export function fileSummary(f, item) {
+  const mail = f.trip_mail || null;
+  const dates = [...(mail?.dates || [])].sort();
+  const day = item?.day || dates[0] || null;
+  const kind = mail ? `${KIND_ICON[mail.kind] || KIND_ICON.other} ${KIND_WORD[mail.kind] || KIND_WORD.other}` : (isPass(f) ? '\uD83C\uDFAB Ticket' : null);
+  const when = dates.length > 1 ? `${fmtShort(dates[0])} \u2013 ${fmtShort(dates[dates.length - 1])}`
+    : dates.length ? fmtShort(dates[0]) : null;
+  const how = [f.source === 'email' ? 'Emailed' : 'Added', fmtShort(mail?.received_at || f.created_at)].filter(Boolean).join(' ');
+  return {
+    day,
+    title: mail?.subject && f.mime === 'text/plain' ? mail.subject : (f.label ? `${f.name} \u00b7 for ${f.label}` : f.name),
+    line: [kind, when, mail?.booking_ref ? `Ref ${mail.booking_ref}` : null].filter(Boolean).join(' \u00b7 '),
+    place: item ? `On: ${item.title}` : 'Not placed yet',
+    how,
+  };
 }
 
 export function fileSize(bytes) {
@@ -110,7 +137,7 @@ export async function rereadMails(supabase, mailIds) {
 export async function deleteFile(supabase, f) {
   const { data, error } = await supabase.from('trip_files').delete().eq('id', f.id).select('id');
   if (error) { toast(error.message, true); return false; }
-  if (!data?.length) { toast('Only the person who added it, or the admin, can delete it', true); return false; }
+  if (!data?.length) { toast('Only a planner on this trip can delete it', true); return false; }
   // The row is gone; the stored file goes too (an emailed one, since 0028, by anyone on the trip).
   await supabase.storage.from(BUCKET).remove([f.path]); // a leftover stored file is harmless; the row is gone
   await cacheDelete(f.id);
@@ -376,9 +403,11 @@ export function attachInputs(onPicked) {
 // The files list inside an item's sheet (or the "not placed yet" box)
 // ---------------------------------------------------------------------------
 
-// files: this item's files; ctx: { supabase, trip, planId, items, me, isAdmin, offline, title, onChange }
+// files: this item's files; ctx: { supabase, trip, planId, items, canEdit, offline, title, onChange }.
+// canEdit: a planner on the trip (0029) adds, moves and deletes files; a traveller opens them.
 export function filesBlock(files, ctx) {
-  const { supabase, trip, planId, items = [], me, isAdmin, offline, title, onChange } = ctx;
+  const { supabase, trip, planId, items = [], offline, title, onChange } = ctx;
+  const canEdit = !offline && ctx.canEdit !== false;
   const passes = files.filter(isPass);
   const list = el('ul', { class: 'flist' }, files.map((f) => fileRow(f)));
   const ADD = '+ Add photos, camera or files';
@@ -400,10 +429,9 @@ export function filesBlock(files, ctx) {
       mail ? `${KIND_ICON[mail.kind] || KIND_ICON.other} Emailed${mail.booking_ref ? ` \u00b7 ${mail.booking_ref}` : ''}` : null,
       fileSize(f.size),
     ].filter(Boolean).join(' \u00b7 ');
-    const mine = f.added_by && f.added_by === me;
-    const more = offline ? null : el('button', {
+    const more = !canEdit ? null : el('button', {
       type: 'button', class: 'secondary small fmore', 'aria-label': `Options for ${f.name}`,
-      onclick: (e) => { e.stopPropagation(); fileOptions(f, mine || isAdmin || f.source === 'email'); },
+      onclick: (e) => { e.stopPropagation(); fileOptions(f, true); },
     }, '\u22EF');
     return el('li', { class: 'fitem' },
       el('button', {
@@ -460,5 +488,5 @@ export function filesBlock(files, ctx) {
       type: 'button', class: 'fshow', onclick: () => showPasses(supabase, passes, 0, title),
     }, `\uD83C\uDFAB Show ${passes.length === 1 ? 'the ticket' : `${passes.length} tickets`} full screen`) : null,
     files.length ? list : el('p', { class: 'tempty' }, offline ? 'No files.' : 'No files yet.'),
-    offline ? null : el('div', { class: 'factions' }, addButton, input.inputs));
+    canEdit ? el('div', { class: 'factions' }, addButton, input.inputs) : null);
 }

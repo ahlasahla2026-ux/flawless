@@ -634,10 +634,39 @@ ul.mini li:first-child { border-top: 0; }
              background: #fff; border-radius: 50%; padding: 2px; box-shadow: 0 1px 3px rgba(0,0,0,.35); }
 .mpin-wrap { position: relative; }
 .mpop-files { width: 100%; margin: 6px 0 2px; min-height: 36px; padding: 6px 10px; font-size: .9rem; }
-/* The trip's + button (photos, camera, files) and its menu */
-.tfab { position: fixed; right: max(18px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom));
-        width: 56px; height: 56px; min-height: 56px; padding: 0; border-radius: 50%; font-size: 2rem; font-weight: 400;
-        line-height: 1; box-shadow: 0 4px 14px rgba(0,0,0,.25); z-index: 20; }
-.trip { padding-bottom: 80px; }
+/* Plan | Files tabs on a trip */
+.ttabs { display: flex; gap: 8px; margin: 4px 0 12px; }
+.ttab { width: auto; flex: 1 1 0; min-height: 42px; padding: 8px 14px; border-radius: 999px;
+        background: var(--card); color: inherit; border: 1px solid var(--line); font-weight: 600; }
+.ttab[aria-selected="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
+.tfiles-tab .fshow { margin-bottom: 12px; }
+.tfiles-tab .tday { margin-bottom: 12px; }
+.fall .fsub { display: block; }
+/* "Ask about the trip": a chat box at the bottom of the screen (planners), with the + menu */
+.trip.with-ask { padding-bottom: 96px; }
+.ask { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; pointer-events: none; }
+.ask > * { pointer-events: auto; }
+.ask-bar, .ask-log { max-width: 760px; margin: 0 auto; }
+.ask-bar { display: flex; align-items: center; gap: 8px; background: var(--card); border-top: 1px solid var(--line);
+           padding: 10px max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+           box-shadow: 0 -2px 12px rgba(0,0,0,.08); }
+.ask-input { flex: 1 1 auto; min-width: 0; min-height: 44px; margin: 0; border-radius: 999px; padding: 8px 16px; }
+.ask-add, .ask-send { flex: 0 0 44px; width: 44px; height: 44px; min-height: 44px; padding: 0; border-radius: 50%;
+                      font-size: 1.5rem; line-height: 1; font-weight: 500; }
+.ask-add { background: var(--accent-soft); color: var(--accent); border: 0; font-size: 1.8rem; font-weight: 400; }
+.ask-log { background: var(--card); border-top: 1px solid var(--line); border-radius: 16px 16px 0 0;
+           box-shadow: 0 -4px 16px rgba(0,0,0,.12); }
+.ask-head { display: flex; align-items: center; gap: 8px; padding: 10px 14px 6px; font-weight: 700; }
+.ask-head span { flex: 1 1 auto; }
+.ask-head button { width: auto; min-height: 32px; padding: 4px 12px; }
+.ask-turns { max-height: 45vh; overflow-y: auto; padding: 4px 14px 12px; display: flex; flex-direction: column; gap: 8px; }
+.ask-q, .ask-a { max-width: 88%; padding: 9px 13px; border-radius: 16px; overflow-wrap: anywhere; white-space: pre-wrap; }
+.ask-q { align-self: flex-end; background: var(--accent); color: #fff; border-bottom-right-radius: 4px; }
+.ask-a { align-self: flex-start; background: var(--accent-soft); border-bottom-left-radius: 4px; }
+.ask-wait { color: var(--muted); font-style: italic; }
+.ask-err { background: rgba(194,65,45,.12); }
+.ask-items { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.ask-item { width: auto; min-height: 32px; font-size: .85rem; white-space: normal; text-align: start; }
+.ask-left { margin: 2px 0 0; font-size: .85rem; text-align: center; }
 .fmenu { display: grid; gap: 10px; padding: 8px 0 4px; }
 .fmenu button { min-height: 52px; font-size: 1.05rem; text-align: start; padding: 10px 16px; }

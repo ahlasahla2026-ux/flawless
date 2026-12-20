@@ -2,19 +2,21 @@
 // (tables trip_details and trip_plan, supabase/migrations/0009 and 0023), and
 // the Live translator (translator.js), and each item's files: confirmations,
 // tickets and QR codes (trip-files.js, 0025), kept on the phone for offline use.
-// Everyone on the trip sees it; the admin adds and changes the plan. The
-// database enforces that, not this page.
+// Everyone on the trip sees it. A planner on the trip (and the admin) changes it
+// and asks about it (trip-ask.js); a traveller only looks (0029). The database
+// enforces that, not this page.
 //
 // The map (tripmap.js) shows every plan item whose place has been found, as a
-// numbered pin in its day's colour. A place is looked up once, when the admin
-// saves it, and kept with the item (places.js); the admin can also put a pin
+// numbered pin in its day's colour. A place is looked up once, when a planner
+// saves it, and kept with the item (places.js); a planner can also put a pin
 // on the map by hand.
 import { el, run, toast, openSheet, activityDates, todayIso, daysBetween } from './ui.js';
 import { findPlace, mapStops, dayColor, hasSpot } from './places.js';
 import { makeTripMap } from './tripmap.js';
 import { openTranslator } from './translator.js';
 import { LANGUAGES, languageName } from './translator-core.js';
-import { loadTripFiles, filesBlock, showPasses, isPass, saveTripOffline, rereadMails, attachInputs, uploadFiles } from './trip-files.js';
+import { loadTripFiles, filesBlock, showPasses, isPass, saveTripOffline, rereadMails, uploadFiles, fileSummary, fileIcon, openFile } from './trip-files.js';
+import { askBar } from './trip-ask.js';
 import { openTripEmail } from './trip-email.js';
 
 const MAX_DAYS = 60; // a longer trip shows only the days that have something planned
@@ -68,6 +70,8 @@ const mapsLink = (place) =>
 // offline: a copy kept on this phone (trip-files.js); the trip is then read only.
 export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offline = null } = {}) {
   if (offline) isAdmin = false;
+  // A planner changes the trip; a traveller (the default role) only looks.
+  const canPlan = !offline && (isAdmin || trip.my_role === 'planner');
   let drawSeq = 0;
   let files = [];            // the trip's files (trip_files); filesOk is false before 0025 ran
   let filesOk = false;
@@ -81,6 +85,7 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
   let dayFilter;           // the day the map shows ("YYYY-MM-DD"), 'ideas', or null for all; undefined: not chosen yet
   let refreshMap = () => {}; // redraws the day chips and the pins after dayFilter changes
   let planItems = [];        // the plan as last drawn, for the translator's "where" list
+  let tab = 'plan';          // 'plan' or 'files' (every file, by date)
 
   async function loadPlan() {
     const ask = (cols) => supabase.from('trip_plan').select(cols).eq('activity_id', trip.id)
@@ -166,18 +171,18 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
               hasPlaces ? el('span', { class: 'tdot', style: `--c:${dayColor(index)}`, 'aria-hidden': 'true' }) : null,
               label, day === today ? el('span', { class: 'tnow' }, 'Today') : null),
             el('div', { class: 'tday-date' }, dayFmt.format(isoToDate(day)))),
-          isAdmin ? el('button', { type: 'button', class: 'secondary small', onclick: () => itemSheet(days, { day }) }, '+ Add') : null),
+          canPlan ? el('button', { type: 'button', class: 'secondary small', onclick: () => itemSheet(days, { day }) }, '+ Add') : null),
         dayItems.length
           ? el('ul', { class: 'tlist' }, dayItems.map((i) => itemRow(i, days, stopOf.get(i.id))))
           : el('p', { class: 'tempty' }, 'Nothing planned yet'));
     });
 
-    const ideasPanel = ideas.length || isAdmin
+    const ideasPanel = ideas.length || canPlan
       ? el('section', { class: 'panel tday ideas' },
         el('div', { class: 'tday-head' },
           el('div', {}, el('div', { class: 'tday-num' }, '\uD83D\uDCA1 Ideas'),
             el('div', { class: 'tday-date' }, 'Things to do, no day yet')),
-          isAdmin ? el('button', { type: 'button', class: 'secondary small', onclick: () => itemSheet(days, { day: null }) }, '+ Add') : null),
+          canPlan ? el('button', { type: 'button', class: 'secondary small', onclick: () => itemSheet(days, { day: null }) }, '+ Add') : null),
         ideas.length
           ? el('ul', { class: 'tlist' }, ideas.map((i) => itemRow(i, days, stopOf.get(i.id))))
           : el('p', { class: 'tempty' }, 'No ideas yet'))
@@ -189,9 +194,9 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
       ? el('section', { class: 'panel tday tloose' },
         el('div', { class: 'tday-head' },
           el('div', {}, el('div', { class: 'tday-num' }, '\uD83D\uDCE5 Not placed yet'),
-            el('div', { class: 'tday-date' }, offline ? 'Files with no plan item'
-              : 'Tap \u22EF on a file to put it on its plan item'))),
-        !offline && loose.some((f) => f.mail_id) ? el('button', {
+            el('div', { class: 'tday-date' }, canPlan ? 'Tap \u22EF on a file to put it on its plan item'
+              : 'Files with no plan item'))),
+        canPlan && loose.some((f) => f.mail_id) ? el('button', {
           type: 'button', class: 'secondary small treread',
           onclick: async (e) => {
             const b = e.currentTarget;
@@ -208,20 +213,35 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
         filesBlock(loose, fileCtx(null, 'Trip files', items)))
       : null;
 
-    mapSection = hasPlaces ? mapPanel(seq, days, stops, missing) : null;
-    // The + button: photos, camera or files for the trip, put under "Not placed yet"
-    // to be placed on an item later (each item's own sheet adds straight to it).
-    const adder = filesOk && !offline ? tripAdder() : null;
-    view.replaceChildren(el('div', { class: 'trip' },
+    const showFiles = filesOk && tab === 'files';
+    mapSection = hasPlaces && !showFiles ? mapPanel(seq, days, stops, missing) : null;
+    // A planner's chat box at the bottom: ask about the trip, and + to add photos,
+    // camera shots or files (under "Not placed yet"; an item's own sheet adds straight to it).
+    const bar = canPlan ? askBar({
+      supabase, trip, items,
+      onOpenItem: (i) => (filesOk ? itemView(days, i) : itemSheet(days, i)),
+      onUpload: async (picked) => {
+        if (!filesOk) { toast('Files aren\u2019t switched on for trips yet', true); return; }
+        const n = await uploadFiles(supabase, trip.id, null, picked);
+        if (n) {
+          toast(`${n === 1 ? 'Added' : `${n} files added`} under \u201cNot placed yet\u201d. Tap \u22EF to put ${n === 1 ? 'it' : 'them'} on an item.`);
+          lastSave = 0;
+          draw({ keepScroll: true });
+        }
+      },
+    }) : null;
+    view.replaceChildren(el('div', { class: 'trip' + (bar ? ' with-ask' : '') },
       backButton(),
       hero(),
-      loosePanel,
-      mapSection,
-      days.length || ideasPanel ? null
-        : el('p', { class: 'empty' }, 'Nothing planned yet.'),
-      ...dayPanels,
-      ideasPanel,
-      adder));
+      filesOk ? tabs() : null,
+      ...(showFiles ? [filesTab(items, days)] : [
+        loosePanel,
+        mapSection,
+        days.length || ideasPanel ? null
+          : el('p', { class: 'empty' }, 'Nothing planned yet.'),
+        ...dayPanels,
+        ideasPanel]),
+      bar));
     window.scrollTo(0, keepScroll ? scrollY : 0);
     if (!offline && filesOk) keepOffline(items);
   }
@@ -238,27 +258,61 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
     }
   }
 
-  function tripAdder() {
-    const fab = el('button', { type: 'button', class: 'tfab', 'aria-label': 'Add photos, camera or files to the trip' }, '+');
-    const picker = attachInputs(async (picked) => {
-      fab.disabled = true;
-      fab.textContent = '\u2026';
-      const n = await uploadFiles(supabase, trip.id, null, picked);
-      fab.disabled = false;
-      fab.textContent = '+';
-      if (n) {
-        toast(`${n === 1 ? 'Added' : `${n} files added`} under \u201cNot placed yet\u201d. Tap \u22EF to put ${n === 1 ? 'it' : 'them'} on an item.`);
-        lastSave = 0;
-        draw({ keepScroll: true });
-      }
-    });
-    fab.addEventListener('click', () => picker.open());
-    return el('div', {}, fab, picker.inputs);
+  // Plan | Files
+  function tabs() {
+    const tabBtn = (id, label) => el('button', {
+      type: 'button', role: 'tab', class: 'ttab', 'aria-selected': String(tab === id),
+      onclick: () => { if (tab !== id) { tab = id; draw(); } },
+    }, label);
+    return el('nav', { class: 'ttabs', role: 'tablist' },
+      tabBtn('plan', '\uD83D\uDDD3\uFE0F Plan'),
+      tabBtn('files', `\uD83D\uDCCE Files${files.length ? ` (${files.length})` : ''}`));
+  }
+
+  // Every file of the trip, by the day it's for, with what it is: booking PDFs,
+  // emailed confirmations, ticket and QR pictures. Works offline from the saved copy.
+  function filesTab(items, days) {
+    if (!files.length) {
+      return el('section', { class: 'panel tday' }, el('p', { class: 'tempty' },
+        canPlan ? 'No files yet. Tap + below to add tickets, QR codes or booking PDFs, or forward confirmation emails to the trip.'
+          : 'No files yet.'));
+    }
+    const byId = new Map(items.map((i) => [i.id, i]));
+    const rows = files.map((f) => ({ f, item: byId.get(f.plan_id) || null }))
+      .map((r) => ({ ...r, s: fileSummary(r.f, r.item) }))
+      .sort((a, b) => (a.s.day || '9999').localeCompare(b.s.day || '9999') || (a.f.created_at || '').localeCompare(b.f.created_at || ''));
+    const passes = rows.map((r) => r.f).filter(isPass);
+    const groups = new Map();
+    for (const r of rows) {
+      const key = r.s.day || '';
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(r);
+    }
+    const row = ({ f, item, s }) => el('li', { class: 'fitem fall' },
+      el('button', { type: 'button', class: 'fopen', onclick: () => openFile(supabase, f, { passes, title: item?.title || 'Trip files' }) },
+        el('span', { class: 'ficon', 'aria-hidden': 'true' }, fileIcon(f)),
+        el('span', { class: 'fbody' },
+          el('span', { class: 'fname', dir: 'auto' }, s.title),
+          s.line ? el('span', { class: 'fsub' }, s.line) : null,
+          el('span', { class: 'fsub' }, `${s.place} \u00b7 ${s.how}`))),
+      item && filesOk ? el('button', {
+        type: 'button', class: 'secondary small fmore', 'aria-label': `Open \u201c${item.title}\u201d`,
+        onclick: () => itemView(days, item),
+      }, '\u203A') : null);
+    return el('div', { class: 'tfiles-tab' },
+      passes.length ? el('button', {
+        type: 'button', class: 'fshow', onclick: () => showPasses(supabase, passes, 0, 'Tickets'),
+      }, `\uD83C\uDFAB Show ${passes.length === 1 ? 'the ticket' : `all ${passes.length} tickets`} full screen`) : null,
+      ...[...groups].map(([day, list]) => el('section', { class: 'panel tday' },
+        el('div', { class: 'tday-head' }, el('div', {},
+          el('div', { class: 'tday-num' }, day ? dayLabel(day) : 'No date'),
+          day ? el('div', { class: 'tday-date' }, dayFmt.format(isoToDate(day))) : null)),
+        el('ul', { class: 'flist' }, list.map(row)))));
   }
 
   function fileCtx(planId, title, items) {
     return {
-      supabase, trip, planId, items: items || planItems, me, isAdmin, offline: !!offline, title,
+      supabase, trip, planId, items: items || planItems, me, isAdmin, canEdit: canPlan, offline: !!offline, title,
       onChange: () => { lastSave = 0; draw({ keepScroll: true }); },
     };
   }
@@ -300,14 +354,14 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
     drawChips();
     refreshMap = () => { drawChips(); showStops(); };
 
-    const findButton = isAdmin && missing.length
+    const findButton = canPlan && missing.length
       ? el('button', { type: 'button', class: 'secondary small', onclick: (e) => findMissing(e.currentTarget, missing) },
         `\uD83D\uDCCD Find ${missing.length === 1 ? '1 place' : `${missing.length} places`} on the map`)
       : null;
     const missingNote = missing.length
       ? el('p', { class: 'tmap-missing' },
         missing.length === 1 ? '1 place isn\u2019t on the map yet' : `${missing.length} places aren\u2019t on the map yet`,
-        isAdmin ? '' : `. The admin can pin ${missing.length === 1 ? 'it' : 'them'}.`)
+        canPlan ? '' : `. A planner can pin ${missing.length === 1 ? 'it' : 'them'}.`)
       : null;
     const locate = el('button', {
       type: 'button', class: 'secondary small', 'aria-label': 'Show where I am',
@@ -332,7 +386,7 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
       missingNote || findButton ? el('div', { class: 'tmap-foot' }, missingNote, findButton) : null);
 
     makeTripMap(box, {
-      onMovePin: isAdmin ? movePin : null,
+      onMovePin: canPlan ? movePin : null,
       filesOf: (id) => fileCount(id),
       onOpenFiles: filesOk ? (item) => itemView(days, item) : null,
     })
@@ -431,11 +485,11 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
           openTranslator(view, supabase, trip, { items: planItems, onBack: () => draw() });
         },
       }, '\uD83D\uDDE3\uFE0F Live translator'),
-      isAdmin && filesOk ? el('button', {
+      canPlan && filesOk ? el('button', {
         type: 'button', class: 'secondary small thero-mail',
         onclick: () => openTripEmail(supabase, trip),
       }, '\uD83D\uDCE7 Email confirmations to this trip') : null,
-      isAdmin ? el('button', { type: 'button', class: 'secondary small thero-edit', onclick: editTrip }, 'Edit trip') : null);
+      canPlan ? el('button', { type: 'button', class: 'secondary small thero-edit', onclick: editTrip }, 'Edit trip') : null);
   }
 
   function itemRow(i, days, stop) {
@@ -460,8 +514,8 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
       filesBadge(i, days),
       pin,
     ];
-    // With files (0025), anyone taps an item to see its files; the admin also edits it there.
-    if (!isAdmin && !filesOk) return el('li', { class: 'titem' }, ...content);
+    // With files (0025), anyone taps an item to see its files; a planner also edits it there.
+    if (!canPlan && !filesOk) return el('li', { class: 'titem' }, ...content);
     const open = () => (filesOk ? itemView(days, i) : itemSheet(days, i));
     return el('li', {
       class: 'titem tap', tabindex: '0', role: 'button', onclick: open,
@@ -495,7 +549,7 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
       }, `\uD83D\uDCCE ${docs}`) : null);
   }
 
-  // One item: its details and its files; the admin can edit it from here.
+  // One item: its details and its files; a planner can edit it from here.
   function itemView(days, i) {
     const { body, close } = openSheet(i.title, null, 'Close');
     const mine = files.filter((f) => f.plan_id === i.id);
@@ -510,11 +564,11 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
       i.notes ? el('p', { class: 'tnotes' }, i.notes) : null,
       el('div', { class: 'field tview-files' }, 'Files, tickets and QR codes'),
       filesBlock(mine, ctx),
-      isAdmin ? el('div', { class: 'actions' },
+      canPlan ? el('div', { class: 'actions' },
         el('button', { type: 'button', class: 'secondary', onclick: () => { close(); itemSheet(days, i); } }, 'Edit this item')) : null].filter(Boolean));
   }
 
-  // Add or change one thing in the plan (admins only).
+  // Add or change one thing in the plan (planners).
   function itemSheet(days, item) {
     const existing = !!item.id;
     const { body, close } = openSheet(existing ? 'Change the plan' : 'Add to the plan', null, 'Cancel');
@@ -575,7 +629,7 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
     body.append(form);
   }
 
-  // In the item's sheet (admins): where it is on the map, and ways to set it.
+  // In the item's sheet (planners): where it is on the map, and ways to set it.
   function pinRow(item, closeSheet) {
     const onMap = hasSpot(item);
     const act = (label, fn) => el('button', { type: 'button', class: 'secondary small', onclick: fn }, label);
@@ -597,7 +651,7 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
         }) : null));
   }
 
-  // Change the trip's name, dates, destination and notes (admins only).
+  // Change the trip's name, dates, destination and notes (planners).
   function editTrip() {
     const { body, close } = openSheet('Edit trip', null, 'Cancel');
     const name = el('input', { id: 'trip-name', required: true, maxlength: '120', value: trip.name });
@@ -626,9 +680,9 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
         if (start.value && end.value && end.value < start.value) { toast('The trip ends before it starts', true); return; }
         save.disabled = true;
         const [a, d] = await Promise.all([
-          run(supabase.from('activities').update({
-            name: name.value.trim(), starts_on: start.value || null, ends_on: end.value || null,
-          }).eq('id', trip.id)),
+          run(supabase.rpc('trip_update_basics', {
+            p_trip: trip.id, p_name: name.value.trim(), p_starts: start.value || null, p_ends: end.value || null,
+          })),
           run(supabase.from('trip_details').update({
             destination: where.value.trim() || null, notes: notes.value.trim() || null,
             ...(hasLanguages ? { languages: picked } : {}),

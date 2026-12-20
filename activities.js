@@ -21,8 +21,9 @@ export const TYPES = {
       { key: 'destination', label: 'Where to', placeholder: 'e.g. Tokyo and Kyoto', maxlength: 120 },
     ],
     namePlaceholder: 'e.g. Japan, spring break',
-    // A person's role on it (supabase/migrations/0020): the first is the default.
-    roles: [{ id: 'participant', label: 'Participant' }],
+    // A person's role on it (supabase/migrations/0020, 0029): the first is the default.
+    // A traveller sees the trip; a planner also changes it and asks about it.
+    roles: [{ id: 'traveller', label: 'Traveller' }, { id: 'planner', label: 'Planner' }],
     describe(a) {
       const when = tripWhen(a);
       return [a.destination ? `\uD83D\uDCCD ${a.destination}` : null, activityDates(a), when?.text]

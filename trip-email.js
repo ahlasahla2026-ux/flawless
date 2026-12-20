@@ -1,4 +1,4 @@
-// The admin's "Email confirmations to this trip" sheet: makes the trip's secret
+// The planner's "Email confirmations to this trip" sheet: makes the trip's secret
 // email key (public.trip_inbox_new_key, 0025) and shows how to connect it, with the
 // Gmail script filled in. Forwarded confirmations reach the edge function trip-mail,
 // which places them on the right plan item (supabase/functions/trip-mail).
