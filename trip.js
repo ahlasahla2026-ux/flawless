@@ -1,6 +1,7 @@
 // A trip: where to, the countdown, a map of the plan, and a day-by-day plan
 // (tables trip_details and trip_plan, supabase/migrations/0009 and 0023), and
-// the Live translator (translator.js).
+// the Live translator (translator.js), and each item's files: confirmations,
+// tickets and QR codes (trip-files.js, 0025), kept on the phone for offline use.
 // Everyone on the trip sees it; the admin adds and changes the plan. The
 // database enforces that, not this page.
 //
@@ -12,6 +13,8 @@ import { el, run, toast, openSheet, activityDates, todayIso, daysBetween } from 
 import { findPlace, mapStops, dayColor, hasSpot } from './places.js';
 import { makeTripMap } from './tripmap.js';
 import { openTranslator } from './translator.js';
+import { loadTripFiles, filesBlock, showPasses, isPass, saveTripOffline } from './trip-files.js';
+import { openTripEmail } from './trip-email.js';
 
 const MAX_DAYS = 60; // a longer trip shows only the days that have something planned
 const dayFmt = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
@@ -61,8 +64,15 @@ const round = (x) => Math.round(x * 1e6) / 1e6;
 const mapsLink = (place) =>
   `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place)}`;
 
-export function openTrip(view, supabase, trip, { onBack, isAdmin = false } = {}) {
+// offline: a copy kept on this phone (trip-files.js); the trip is then read only.
+export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offline = null } = {}) {
+  if (offline) isAdmin = false;
   let drawSeq = 0;
+  let files = [];            // the trip's files (trip_files); filesOk is false before 0025 ran
+  let filesOk = false;
+  let me = null;             // the signed-in user's id, for "files I added"
+  let savedNote = null;      // the hero's line about the copy kept on this phone
+  let lastSave = 0;
   // Before 0023 ran, plan items have no spot on the map: the map then stays away.
   let hasPlaces = true;
   let mapCtl = null;       // the map on screen (tripmap.js), taken down before each redraw
@@ -87,11 +97,23 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false } = {})
   }
 
   async function load() {
-    const [act, details, plan] = await Promise.all([
+    if (offline) {
+      trip = { ...trip, ...offline.trip };
+      hasPlaces = false;
+      files = offline.files || [];
+      filesOk = true;
+      return offline.items || [];
+    }
+    const [act, details, plan, tf, session] = await Promise.all([
       run(supabase.from('activities').select('id, type, name, starts_on, ends_on').eq('id', trip.id).maybeSingle()),
       run(supabase.from('trip_details').select('destination, notes').eq('activity_id', trip.id).maybeSingle()),
       loadPlan(),
+      loadTripFiles(supabase, trip.id),
+      supabase.auth.getSession(),
     ]);
+    files = tf.files;
+    filesOk = tf.ok;
+    me = session?.data?.session?.user?.id || null;
     if (!act || act === true) return null;
     trip = { ...trip, ...act, ...(details && details !== true ? details : {}) };
     return Array.isArray(plan) ? plan : [];
@@ -147,16 +169,48 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false } = {})
           : el('p', { class: 'tempty' }, 'No ideas yet'))
       : null;
 
+    // Files that aren't on any item yet (an email that couldn't be matched, or a moved item's).
+    const loose = files.filter((f) => !f.plan_id);
+    const loosePanel = filesOk && loose.length
+      ? el('section', { class: 'panel tday tloose' },
+        el('div', { class: 'tday-head' },
+          el('div', {}, el('div', { class: 'tday-num' }, '\uD83D\uDCE5 Not placed yet'),
+            el('div', { class: 'tday-date' }, offline ? 'Files with no plan item'
+              : 'Tap \u22EF on a file to put it on its plan item'))),
+        filesBlock(loose, fileCtx(null, 'Trip files', items)))
+      : null;
+
     mapSection = hasPlaces ? mapPanel(seq, days, stops, missing) : null;
     view.replaceChildren(el('div', { class: 'trip' },
       backButton(),
       hero(),
+      loosePanel,
       mapSection,
       days.length || ideasPanel ? null
         : el('p', { class: 'empty' }, 'Nothing planned yet.'),
       ...dayPanels,
       ideasPanel));
     window.scrollTo(0, keepScroll ? scrollY : 0);
+    if (!offline && filesOk) keepOffline(items);
+  }
+
+  // Keep the plan and every file on this phone, at most once a minute.
+  async function keepOffline(items) {
+    if (Date.now() - lastSave < 60000) return;
+    lastSave = Date.now();
+    const n = await saveTripOffline(supabase, trip, items, files);
+    if (savedNote && n === files.length) {
+      savedNote.textContent = files.length
+        ? `\u2713 Plan and ${files.length === 1 ? '1 file' : `${files.length} files`} saved on this phone for offline use`
+        : '\u2713 Plan saved on this phone for offline use';
+    }
+  }
+
+  function fileCtx(planId, title, items) {
+    return {
+      supabase, trip, planId, items: items || planItems, me, isAdmin, offline: !!offline, title,
+      onChange: () => { lastSave = 0; draw({ keepScroll: true }); },
+    };
   }
 
   function dayLabel(day) {
@@ -311,7 +365,10 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false } = {})
       trip.destination ? el('div', { class: 'thero-where' }, '\uD83D\uDCCD ', trip.destination) : null,
       el('div', { class: 'thero-dates' }, activityDates(trip)),
       trip.notes ? el('p', { class: 'thero-notes' }, trip.notes) : null,
-      el('button', {
+      offline ? el('p', { class: 'thero-saved' },
+        `Offline copy from ${new Date(offline.saved_at).toLocaleString()}`) : null,
+      !offline && filesOk ? (savedNote = el('p', { class: 'thero-saved' })) : null,
+      offline ? null : el('button', {
         type: 'button', class: 'thero-translate',
         onclick: () => {
           if (mapCtl) { mapCtl.remove(); mapCtl = null; }
@@ -319,6 +376,10 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false } = {})
           openTranslator(view, supabase, trip, { items: planItems, onBack: () => draw() });
         },
       }, '\uD83D\uDDE3\uFE0F Live translator'),
+      isAdmin && filesOk ? el('button', {
+        type: 'button', class: 'secondary small thero-mail',
+        onclick: () => openTripEmail(supabase, trip),
+      }, '\uD83D\uDCE7 Email confirmations to this trip') : null,
       isAdmin ? el('button', { type: 'button', class: 'secondary small thero-edit', onclick: editTrip }, 'Edit trip') : null);
   }
 
@@ -341,14 +402,51 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false } = {})
             onclick: (e) => e.stopPropagation() }, '\uD83D\uDCCD ', i.place)
           : null,
         i.notes ? el('div', { class: 'tnotes' }, i.notes) : null),
+      filesBadge(i),
       pin,
     ];
-    if (!isAdmin) return el('li', { class: 'titem' }, ...content);
-    const open = () => itemSheet(days, i);
+    // With files (0025), anyone taps an item to see its files; the admin also edits it there.
+    if (!isAdmin && !filesOk) return el('li', { class: 'titem' }, ...content);
+    const open = () => (filesOk ? itemView(days, i) : itemSheet(days, i));
     return el('li', {
       class: 'titem tap', tabindex: '0', role: 'button', onclick: open,
       onkeydown: (e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); open(); } },
     }, ...content);
+  }
+
+  // The item's tickets at a glance: a button straight to them, or how many files it has.
+  function filesBadge(i) {
+    if (!filesOk) return null;
+    const mine = files.filter((f) => f.plan_id === i.id);
+    if (!mine.length) return null;
+    const passes = mine.filter(isPass);
+    if (passes.length) {
+      return el('button', {
+        type: 'button', class: 'tpass', 'aria-label': `Show the tickets for \u201c${i.title}\u201d`,
+        onclick: (e) => { e.stopPropagation(); showPasses(supabase, passes, 0, i.title); },
+        onkeydown: (e) => e.stopPropagation(),
+      }, `\uD83C\uDFAB${passes.length > 1 ? ` ${passes.length}` : ''}`);
+    }
+    return el('span', { class: 'tfiles', 'aria-label': `${mine.length} files` }, `\uD83D\uDCCE ${mine.length}`);
+  }
+
+  // One item: its details and its files; the admin can edit it from here.
+  function itemView(days, i) {
+    const { body, close } = openSheet(i.title, null, 'Close');
+    const mine = files.filter((f) => f.plan_id === i.id);
+    const ctx = fileCtx(i.id, i.title);
+    const onChange = ctx.onChange;
+    ctx.onChange = () => { close(); onChange(); };
+    body.append(
+      el('p', { class: 'tview-when muted' },
+        [i.day ? `${dayLabel(i.day)} \u00b7 ${dayFmt.format(isoToDate(i.day))}` : 'Idea, no day yet', hhmm(i.at)]
+          .filter(Boolean).join(' \u00b7 ')),
+      i.place ? el('a', { class: 'tplace', href: mapsLink(i.place), target: '_blank', rel: 'noopener noreferrer' }, '\uD83D\uDCCD ', i.place) : null,
+      i.notes ? el('p', { class: 'tnotes' }, i.notes) : null,
+      el('div', { class: 'field tview-files' }, 'Files, tickets and QR codes'),
+      filesBlock(mine, ctx),
+      isAdmin ? el('div', { class: 'actions' },
+        el('button', { type: 'button', class: 'secondary', onclick: () => { close(); itemSheet(days, i); } }, 'Edit this item')) : null);
   }
 
   // Add or change one thing in the plan (admins only).

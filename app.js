@@ -4,10 +4,12 @@
 // Who sees what is decided in the database by row level security
 // (supabase/migrations). The page only picks which screen to draw.
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/+esm';
-import { $, el } from './ui.js';
+import { $, el, tapRow, activityDates } from './ui.js';
 import { renderJoin, renderPending, renderMemberHome } from './member.js';
 import { renderAdmin } from './admin.js';
 import { startWatching, stopWatching } from './phone.js';
+import { offlineTrips, offlineTrip, clearOffline } from './trip-files.js';
+import { openTrip } from './trip.js';
 
 // The Supabase URL and public anon key come from Vercel environment
 // variables, served by the small function in api/config.js. Nothing secret
@@ -19,7 +21,7 @@ async function loadConfig() {
     const cfg = await res.json();
     return cfg.supabaseUrl && cfg.supabaseAnonKey ? cfg : null;
   } catch {
-    return null;
+    return navigator.onLine ? 'unreachable' : null; // no answer at all: most likely no connection
   }
 }
 
@@ -41,15 +43,39 @@ function showOffline(onBack) {
   }, { once: true });
 }
 
+// Offline: the trips kept on this phone (trip-files.js), with their plan, tickets and
+// QR codes, read only. Returns false when nothing is kept.
+async function showOfflineTrips(container) {
+  const trips = await offlineTrips();
+  if (!trips.length) return false;
+  const list = () => {
+    container.hidden = false;
+    container.replaceChildren(el('section', { class: 'panel' },
+      el('h2', {}, 'Saved on this phone'),
+      el('p', { class: 'muted' }, 'Your trip plans, tickets and QR codes, as they were when you last opened them online.'),
+      el('ul', { class: 'list' }, trips.map((t) => tapRow(async () => {
+        const snap = await offlineTrip(t.id);
+        if (snap) openTrip(container, null, t, { offline: snap, onBack: list });
+      }, { class: 'activity' },
+      el('div', { class: 'grow' },
+        el('div', { class: 'title' }, '\u2708\uFE0F ', t.name),
+        el('div', { class: 'sub' }, activityDates(t))))))));
+  };
+  list();
+  return true;
+}
+
 function setMessage(text, isError = false) {
   $('auth-msg').textContent = text;
   $('auth-msg').classList.toggle('error', isError);
 }
 
-const config = await loadConfig();
+const loaded = await loadConfig();
+const config = loaded === 'unreachable' ? null : loaded;
 
-if (!config && !navigator.onLine) {
+if (!config && (!navigator.onLine || loaded === 'unreachable')) {
   showOffline(() => window.location.reload());
+  showOfflineTrips($('offline-view'));
 } else if (!config) {
   showSetupProblem(
     'Sign-in is not set up yet. Add SUPABASE_URL and SUPABASE_ANON_KEY in Vercel (see the README).'
@@ -79,6 +105,7 @@ if (!config && !navigator.onLine) {
     if (error && !navigator.onLine) {
       view.replaceChildren(el('p', { class: 'muted center' }, 'Waiting for a connection\u2026'));
       showOffline(showApp);
+      showOfflineTrips(view);
       return;
     }
     if (error) {
@@ -203,6 +230,8 @@ if (!config && !navigator.onLine) {
   });
 
   $('sign-out').addEventListener('click', async () => {
+    // Tickets and plans kept for offline use belong to this account: they go too.
+    await clearOffline();
     await supabase.auth.signOut();
     setMessage('');
   });

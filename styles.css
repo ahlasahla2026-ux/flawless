@@ -571,3 +571,54 @@ ul.mini li:first-child { border-top: 0; }
   .translator .trtext { font-weight: 700; }
   .translator .trseg.prov .trtext { opacity: .8; }
 }
+
+/* Trip files: confirmations, tickets and QR codes (trip-files.js, trip-email.js) */
+.trip-hero .thero-mail { width: auto; margin: 14px 8px 0 0; color: #fff; border-color: rgba(255,255,255,.6); }
+.trip-hero .thero-mail + .thero-edit { margin-top: 14px; }
+.thero-saved { margin: 10px 0 0; font-size: .82rem; opacity: .9; }
+.thero-saved:empty { display: none; }
+.tpass { flex: 0 0 auto; align-self: center; width: auto; min-height: 34px; padding: 4px 10px; border-radius: 999px;
+         background: var(--accent-soft); color: var(--fg); font-size: .95rem; }
+.tfiles { flex: 0 0 auto; align-self: center; font-size: .82rem; color: var(--muted); white-space: nowrap; }
+.tloose { border: 2px dashed var(--accent); }
+.tview-when { margin: 4px 0 6px; }
+.tview-files { margin-top: 16px; }
+.files .fshow { margin: 4px 0 8px; }
+.flist { list-style: none; margin: 0; padding: 0; }
+.fitem { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--line); }
+.fitem:first-child { border-top: 0; }
+.fopen { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; text-align: start; background: transparent;
+         color: inherit; font-weight: 400; padding: 10px 0; min-height: 48px; }
+.ficon { font-size: 1.4rem; flex: 0 0 auto; }
+.fbody { display: flex; flex-direction: column; min-width: 0; }
+.fname { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fsub, .fitem > .fsub { font-size: .82rem; color: var(--muted); overflow-wrap: anywhere; }
+.fitem .ficon + .fbody { padding: 10px 0; }
+.fmore { flex: 0 0 auto; min-width: 42px; }
+.factions { margin-top: 8px; }
+.factions button { width: auto; }
+.tmail-key h3 { margin: 18px 0 6px; font-size: 1rem; }
+.tmail-steps { padding-inline-start: 20px; margin: 0 0 12px; }
+.tmail-steps li { margin-bottom: 6px; }
+.tmail-key button { margin-top: 4px; }
+
+/* A file opened over the app. A ticket or QR code: black on white, as big as fits. */
+.fview { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column;
+         padding: max(12px, env(safe-area-inset-top)) 14px max(12px, env(safe-area-inset-bottom)); }
+.fview.fpass { background: #fff; color: #111; }
+.fview.fdoc { background: var(--bg); color: var(--fg); }
+.fpass-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.fpass-title { font-weight: 700; font-size: 1.05rem; overflow-wrap: anywhere; }
+.fpass-cap { font-size: 1.3rem; font-weight: 700; margin-top: 2px; }
+.fpass-close { width: auto; min-height: 42px; padding: 8px 16px; background: #111; color: #fff; }
+.fpass-stage, .fdoc-stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; margin: 10px 0; overflow: auto; }
+.fpass-img { max-width: 100%; max-height: 100%; object-fit: contain; image-rendering: pixelated; background: #fff; }
+.fpass-missing { text-align: center; font-size: 1rem; }
+.fpass-bar { display: flex; align-items: center; justify-content: center; gap: 18px; }
+.fpass-nav { width: 56px; min-height: 48px; font-size: 1.8rem; background: #eee; color: #111; }
+.fpass-count { font-weight: 600; min-width: 70px; text-align: center; }
+.fpass-tip { text-align: center; font-size: .82rem; color: #555; margin: 6px 0 0; }
+.fdoc-img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.fdoc-text { white-space: pre-wrap; overflow-wrap: anywhere; font-family: inherit; font-size: .92rem; align-self: flex-start; width: 100%; margin: 0; }
+.fdoc-stage.center { flex-direction: column; }
+.button-link { display: inline-block; padding: 12px 18px; border-radius: 12px; background: var(--accent); color: #fff; text-decoration: none; font-weight: 600; }

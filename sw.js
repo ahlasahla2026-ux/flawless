@@ -14,9 +14,12 @@
 //   never saved: their rules don't allow keeping tiles for offline use. The trip
 //   map needs a connection. MapLibre (vendor/maplibre, about 1 MB) is left out of
 //   the install too, so the app stays quick to install.
+// - A trip's tickets, QR codes and plan are kept for offline use by trip-files.js
+//   itself, in its own cache "trip-offline" (not touched here, and not cleared on a
+//   new version); the trip opens from it when there is no connection.
 // - It also shows phone notifications (score changes, reminders) sent by the edge
 //   functions notify-score and send-reminders, and opens the app when one is tapped.
-const CACHE = 'flawless-v8';
+const CACHE = 'flawless-v9';
 
 // The app shell, saved at install time so the app opens offline.
 const SHELL = [
@@ -29,6 +32,8 @@ const SHELL = [
   '/admin.js',
   '/activities.js',
   '/trip.js',
+  '/trip-files.js',
+  '/trip-email.js',
   '/places.js',
   '/tripmap.js',
   '/mapstyle.js',
