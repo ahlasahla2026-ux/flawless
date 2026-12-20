@@ -17,6 +17,7 @@ import { openTranslator } from './translator.js';
 import { LANGUAGES, languageName } from './translator-core.js';
 import { loadTripFiles, filesBlock, showPasses, isPass, saveTripOffline, rereadMails, uploadFiles, fileSummary, fileIcon, openFile } from './trip-files.js';
 import { askBar } from './trip-ask.js';
+import { openCosts } from './trip-costs.js';
 import { openTripEmail } from './trip-email.js';
 
 const MAX_DAYS = 60; // a longer trip shows only the days that have something planned
@@ -489,7 +490,9 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
         type: 'button', class: 'secondary small thero-mail',
         onclick: () => openTripEmail(supabase, trip),
       }, '\uD83D\uDCE7 Email confirmations to this trip') : null,
-      canPlan ? el('button', { type: 'button', class: 'secondary small thero-edit', onclick: editTrip }, 'Edit trip') : null);
+      canPlan ? el('button', { type: 'button', class: 'secondary small thero-edit', onclick: editTrip }, 'Edit trip') : null,
+      canPlan ? el('button', { type: 'button', class: 'secondary small thero-cost', onclick: () => openCosts(supabase, trip) },
+        '\uD83D\uDCB0 Usage and cost') : null);
   }
 
   function itemRow(i, days, stop) {

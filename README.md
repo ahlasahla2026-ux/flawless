@@ -486,8 +486,19 @@ the question's language, with buttons for the plan items it's about. The questio
 Each trip has 40 questions per 24 hours (`TRIP_ASK_DAILY`), counted in `trip_ask_usage`
 ([`0030_trip_ask.sql`](supabase/migrations/0030_trip_ask.sql)); a question that fails doesn't count. At Haiku's
 price ($0.10 per million tokens in, $0.50 out) a question with a full trip is roughly 10,000 to 30,000 tokens in,
-so well under a cent. `TRIP_ASK_MODEL` changes the model. Deploy with JWT verification on
+so well under a cent (the first real question used about 8,200 tokens in and 70 out: about $0.001).
+`TRIP_ASK_MODEL` changes the model. Deploy with JWT verification on
 (`supabase functions deploy trip-ask`).
+
+### Usage and cost
+
+A planner (or the admin) taps **💰 Usage and cost** on the trip (`trip-costs.js`) for an estimate of what the trip's
+paid services used: the chat (its Claude tokens), the Live translator's listening (minutes of sound sent to
+ElevenLabs) and its translations (their Claude tokens), for today, the last 7 days and the whole trip. The counts come
+from `trip_costs()` ([`0031_trip_costs.sql`](supabase/migrations/0031_trip_costs.sql)), which only a planner on that
+trip or the admin can call; the translator now also keeps each translation's tokens. The prices are list prices,
+kept in `trip-costs.js`. The real bill is in the Claude Console (Usage and Cost, where a monthly spend limit can also
+be set) and the ElevenLabs dashboard.
 
 ## Who can do what (enforced in the database)
 

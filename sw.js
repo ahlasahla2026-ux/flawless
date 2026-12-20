@@ -19,7 +19,7 @@
 //   new version); the trip opens from it when there is no connection.
 // - It also shows phone notifications (score changes, reminders) sent by the edge
 //   functions notify-score and send-reminders, and opens the app when one is tapped.
-const CACHE = 'flawless-v16';
+const CACHE = 'flawless-v17';
 
 // The app shell, saved at install time so the app opens offline.
 const SHELL = [
@@ -35,6 +35,7 @@ const SHELL = [
   '/trip-files.js',
   '/trip-email.js',
   '/trip-ask.js',
+  '/trip-costs.js',
   '/places.js',
   '/tripmap.js',
   '/mapstyle.js',
