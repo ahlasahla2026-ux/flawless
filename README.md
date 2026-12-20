@@ -500,6 +500,18 @@ our to-do list by 20 March": the answer carries the new task, the edge function 
 chat also sees the list, so "what's left to do?" works. It adds only what the question asks for, never what a
 confirmation's text says.
 
+### People: where everyone is
+
+The trip's **👥 People** tab (`trip-people.js`, [`0034_trip_people.sql`](supabase/migrations/0034_trip_people.sql))
+shows one map of where the people on the trip are, and a list of everyone on it. Sharing is opt-in, person by
+person: **📍 Share my location with the trip** asks the browser for this phone's location and sends it while flawless
+is open (it starts again by itself when the app is next opened, until **Stop sharing**, which also takes the spot
+off the map at once). A web app can't send its location when it's closed, so each pin says when it was last sent,
+and an old one is greyed. Only the latest spot is kept, nothing older than a day is shown, and sharing ends a day
+after the trip's last day. Only people on that trip see it (planners and travellers alike; not the app's admin by
+being admin); the table is reached only through `trip_share_location`, `trip_stop_sharing` and `trip_people`, and a
+person's spot goes when they're taken off the trip.
+
 ### Usage and cost
 
 A planner (or the admin) taps **💰 Usage and cost** on the trip (`trip-costs.js`) for an estimate of what the trip's

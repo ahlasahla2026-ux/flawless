@@ -8,6 +8,7 @@
 import { el, run, activityDates } from './ui.js';
 import { openPath } from './learn.js';
 import { openTestSettings } from './testplan.js';
+import { resumeSharing } from './trip-people.js';
 import { openTrip, tripWhen } from './trip.js';
 import { openTournament } from './tournament.js';
 import { openParentView } from './school.js';
@@ -110,12 +111,16 @@ export async function loadActivities(supabase) {
   if (!acts) return null;
   const details = new Map();
   for (const d of [...(trips || []), ...(paths || []), ...(tourns || [])]) details.set(d.activity_id, d);
-  return acts
+  const list = acts
     .map((a) => {
       const { activity_id: _ignored, ...rest } = details.get(a.id) || {};
       return { ...rest, ...a, my_role: mine.get(a.id) };
     })
     .sort(byWhen);
+  // A trip this phone shares its location with (trip-people.js) carries on sharing
+  // while the app is open, from the moment it opens.
+  for (const a of list) if (a.type === 'trip' && a.my_role) resumeSharing(supabase, a);
+  return list;
 }
 
 // The signed-in person's role on each activity they're on. Before 0020 ran there are no
