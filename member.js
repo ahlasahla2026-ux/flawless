@@ -91,7 +91,8 @@ export async function renderMemberHome(view, supabase, isCurrent = () => true, t
         onclick: () => { draw(t); window.scrollTo({ top: 0 }); },
       }, label)));
     view.replaceChildren(tabs, ...(id === 'parent'
-      ? [drawParentTab(supabase, kids, activities.filter((a) => a.type === 'learning_path' && a.my_role === 'parent'))]
+      ? [drawParentTab(supabase, kids, activities.filter((a) => a.type === 'learning_path' && a.my_role === 'parent'),
+        () => renderMemberHome(view, supabase, isCurrent, 'parent'))]
       : home()));
   };
   draw(tab === 'parent' ? 'parent' : 'home');
