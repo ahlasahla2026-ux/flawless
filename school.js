@@ -258,7 +258,6 @@ function avgSeconds(subjects, since) {
   for (const s of subjects) for (const d of countedDays(s, since)) days.set(d.day, (days.get(d.day) || 0) + d.seconds);
   return days.size ? [...days.values()].reduce((a, b) => a + b, 0) / days.size : 0;
 }
-const perDay = (sec) => (sec < 30 ? 'none yet' : `${fmtMinutes(sec)} a day`);
 const testWhen = (t) => (t.days_left === 0 ? 'test today' : t.days_left === 1 ? 'test tomorrow' : `test in ${t.days_left} days`);
 
 // Effort, 0 to 100: how much of the plan's daily steps were done on the plan days before today.
@@ -285,65 +284,47 @@ function effortOf(subjects) {
   return days ? { score: Math.round((100 * credit) / days), days } : null;
 }
 
-function studentCard(member, data) {
+// One card per activity: its name and test date, then three numbers (readiness, effort, minutes a
+// day). Tapping the card opens that activity's full progress card (subjectCard).
+function activityCard(s, since) {
+  const effort = effortOf([s]);
+  const mins = since ? Math.round(avgSeconds([s], since) / 60) : null;
+  const num = (val, label) => el('div', { class: 'pc-num' },
+    el('div', { class: 'pc-val' }, val), el('div', { class: 'pc-lbl' }, label));
+  return el('details', { class: 'panel pc-act' },
+    el('summary', {},
+      el('div', { class: 'pc-top' },
+        el('span', { class: 'pc-name' }, `\uD83D\uDCDA ${s.name}`),
+        s.test && s.test.days_left >= 0
+          ? el('span', { class: 'pc-when' + (s.test.days_left <= 2 ? ' soon' : '') }, `${testWhen(s.test)} \u00b7 ${fmtDay(s.test.date)}`)
+          : null),
+      el('div', { class: 'pc-big' },
+        num(s.test ? String(s.test.readiness.number) : '\u2013', 'Readiness'),
+        num(effort ? String(effort.score) : '\u2013', 'Effort'),
+        num(mins === null ? '\u2013' : String(mins), 'Min a day'))),
+    subjectCard(s));
+}
+
+// One student: their name, then a card for each of their activities, nearest test first.
+function studentGroup(member, data) {
   const name = firstName(member);
-  const subjects = data?.subjects || [];
-  const since = data?.tracking_since;
-  // Every test in the next 7 days, nearest first (or just the nearest one, if none is that close).
-  const ahead = subjects.filter((s) => s.test && s.test.days_left >= 0)
-    .sort((a, b) => a.test.days_left - b.test.days_left);
-  const soon = ahead.filter((s) => s.test.days_left <= 7);
-  const tests = soon.length ? soon : ahead.slice(0, 1);
-  const effort = effortOf(subjects);
-  const head = el('div', { class: 'pc-head' }, avatar(member), el('h2', {}, displayName(member)));
-  if (!data) return el('section', { class: 'panel pcard' }, head, el('p', { class: 'muted' }, 'This couldn\u2019t be loaded.'));
-  if (!subjects.length) return el('section', { class: 'panel pcard' }, head, el('p', { class: 'muted' }, `${name} isn\u2019t a student on your paths yet.`));
-
-  const testTile = (sub) => el('div', { class: 'pc-num' },
-    el('div', { class: 'pc-val' }, String(sub.test.readiness.number)),
-    el('div', { class: 'pc-lbl' }, `Ready for ${sub.name.split(':')[0]}`),
-    el('div', { class: 'pc-sub' }, `${testWhen(sub.test)} \u00b7 ${fmtDay(sub.test.date)}`));
-  const big = el('div', { class: 'pc-big' },
-    tests.length ? tests.map(testTile)
-      : el('div', { class: 'pc-num' }, el('div', { class: 'pc-val' }, '\u2013'), el('div', { class: 'pc-lbl' }, 'No test coming up')),
-    el('div', { class: 'pc-num' },
-      el('div', { class: 'pc-val' }, effort ? String(effort.score) : '\u2013'),
-      el('div', { class: 'pc-lbl' }, 'Effort'),
-      el('div', { class: 'pc-sub' }, effort
-        ? 'of the plan done, days so far'
-        : 'counted from the first plan day that ends')),
-    el('div', { class: 'pc-num' },
-      el('div', { class: 'pc-val' }, !since ? '\u2013'
-        : (() => { const m = Math.round(avgSeconds(subjects, since) / 60); return m < 1 ? '0' : String(m); })()),
-      el('div', { class: 'pc-lbl' }, 'Minutes a day'),
-      el('div', { class: 'pc-sub' }, (() => {
-        if (!since) return 'counted from the next time they open a path';
-        const n = new Set(subjects.flatMap((s) => countedDays(s, since).map((d) => d.day))).size;
-        return n >= 7 ? 'average, last 7 days' : n === 1 ? 'today so far' : `average, last ${n} days`;
-      })())));
-
-  const rows = subjects.map((s) => {
-    const n7 = answers7(s);
-    const bits = [
-      s.test ? `ready ${s.test.readiness.number}` : null,
-      effortOf([s]) ? `effort ${effortOf([s]).score}` : null,
-      s.test && s.test.days_left >= 0 ? testWhen(s.test) : null,
-      n7 ? `${n7} answers in 7 days` : 'no answers in 7 days',
-      since ? perDay(avgSeconds([s], since)) : null,
-    ].filter(Boolean).join(' \u00b7 ');
-    return el('details', { class: 'pc-row' },
-      el('summary', {}, el('span', { class: 'pc-name' }, `\uD83D\uDCDA ${s.name}`), el('span', { class: 'pc-bits' }, bits)),
-      subjectCard(s));
-  });
-  return el('section', { class: 'panel pcard' }, head, big, el('div', { class: 'pc-rows' }, rows));
+  const subjects = (data?.subjects || []).slice()
+    .sort((a, b) => (a.test?.days_left ?? 1e9) - (b.test?.days_left ?? 1e9));
+  return el('div', { class: 'pgroup' },
+    el('div', { class: 'pc-head' }, avatar(member), el('h2', {}, displayName(member))),
+    !data ? el('section', { class: 'panel' }, el('p', { class: 'muted' }, 'This couldn\u2019t be loaded.'))
+      : !subjects.length ? el('section', { class: 'panel' }, el('p', { class: 'muted' }, `${name} isn\u2019t a student on your paths yet.`))
+        : subjects.map((s) => activityCard(s, data.tracking_since)));
 }
 
 export function drawParentTab(supabase, kids) {
   const body = el('div', { class: 'school' }, el('p', { class: 'muted center' }, 'Loading\u2026'));
   Promise.all(kids.map(async (k) => ({ k, res: await supabase.rpc('school_dashboard', { p_user: k.member.user_id }) })))
     .then((all) => {
-      body.replaceChildren(...all.map(({ k, res }) => studentCard(k.member, res.data || null)),
-        el('p', { class: 'muted small center' }, 'Tap a subject for its details. Time counts only while a learning screen is open and in use.'));
+      body.replaceChildren(...all.map(({ k, res }) => studentGroup(k.member, res.data || null)),
+        el('p', { class: 'muted small center' },
+          'Tap a card for its details. Effort is the share of the plan done on the days so far; '
+          + 'minutes are a daily average, counted while a learning screen is open and in use.'));
     });
   return body;
 }

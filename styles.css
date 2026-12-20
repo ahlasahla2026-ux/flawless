@@ -443,20 +443,23 @@ ul.mini li:first-child { border-top: 0; }
 .check-role > .check { flex: 1; min-width: 0; }
 .check-role select.role { width: auto; flex: 0 0 auto; padding: 6px 8px; min-height: 36px; border: 1px solid var(--line); background: var(--card); }
 
-/* The Parent tab (member.js, school.js): one short card per student, details one tap away */
-.pcard .pc-head { display: flex; align-items: center; gap: 12px; }
-.pcard .pc-head h2 { margin: 0; }
-.pcard .pc-big { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0 6px; }
-.pcard .pc-num { background: var(--accent-soft); border-radius: 14px; padding: 12px; text-align: center; min-width: 0; }
-.pcard .pc-val { font-size: 2rem; font-weight: 800; line-height: 1.1; }
-.pcard .pc-lbl { font-weight: 600; font-size: .9rem; overflow-wrap: anywhere; }
-.pcard .pc-sub { color: var(--muted); font-size: .8rem; }
-.pcard .pc-row { border-top: 1px solid var(--line); }
-.pcard .pc-row summary { list-style: none; cursor: pointer; padding: 10px 0; display: grid; gap: 2px; }
-.pcard .pc-row summary::-webkit-details-marker { display: none; }
-.pcard .pc-name { font-weight: 600; overflow-wrap: anywhere; }
-.pcard .pc-bits { color: var(--muted); font-size: .85rem; }
-.pcard .pc-row[open] > .subj { box-shadow: none; padding: 0 0 12px; }
+/* The Parent tab (member.js, school.js): per student, one card per activity; tap for details */
+.pgroup + .pgroup { margin-top: 26px; }
+.pgroup .pc-head { display: flex; align-items: center; gap: 12px; margin: 0 4px 10px; }
+.pgroup .pc-head h2 { margin: 0; }
+.pc-act + .pc-act { margin-top: 10px; }
+.pc-act summary { list-style: none; cursor: pointer; }
+.pc-act summary::-webkit-details-marker { display: none; }
+.pc-act .pc-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.pc-act .pc-name { font-weight: 700; overflow-wrap: anywhere; }
+.pc-act .pc-when { font-size: .82rem; font-weight: 600; white-space: nowrap; padding: 2px 9px; border-radius: 999px; background: var(--accent-soft); }
+.pc-act .pc-when.soon { background: rgba(194,65,45,.12); color: var(--bad); }
+.pc-act .pc-big { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+.pc-act .pc-num { background: var(--accent-soft); border-radius: 12px; padding: 10px 6px; text-align: center; min-width: 0; }
+.pc-act .pc-val { font-size: 1.7rem; font-weight: 800; line-height: 1.1; }
+.pc-act .pc-lbl { font-size: .8rem; font-weight: 600; color: var(--muted); }
+.pc-act[open] > .subj { box-shadow: none; padding: 14px 0 0; margin: 0; }
+.pc-act[open] > .subj > .subj-head { display: none; }
 
 /* Reminders (reminders.js): the admin's section in a person's sheet, and "התזכורות שלי". */
 .rem h3 { margin-top: 22px; }
