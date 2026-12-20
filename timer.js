@@ -39,7 +39,9 @@ export function startTiming(supabase, pathId, view) {
   stopTiming();
   lastInput = Date.now();
   current = { supabase, pathId, view, timer: setInterval(ping, EVERY_MS) };
-  ping();
+  // The first ping waits a moment: this is called just before the path draws its first screen,
+  // and a ping that ran now would find no learning screen yet and stop the timing for good.
+  setTimeout(ping, 1000);
 }
 
 export function stopTiming() {

@@ -112,6 +112,9 @@ function todayLine(p) {
     + (p.focus ? ` Topics: ${p.focus}.` : '');
 }
 
+// Practice answers in the last 7 days (the week chart's days), so a Sunday doesn't reset it to 0.
+const answers7 = (s) => (s.days || []).reduce((n, d) => n + d.answers, 0);
+
 export function subjectCard(s) {
   const head = el('div', { class: 'subj-head' },
     el('h3', {}, `\uD83D\uDCDA ${s.name}`),
@@ -133,8 +136,8 @@ export function subjectCard(s) {
   return el('section', { class: 'panel subj' },
     head,
     el('div', { class: 'stats' },
-      stat('Time this week', fmtMinutes(s.week_seconds)),
-      stat('Exercises this week', String(ex.week), pct(ex.week_right, ex.week) || (ex.all ? `${ex.all} in all` : null)),
+      stat('Time, last 7 days', fmtMinutes((s.days || []).reduce((n, d) => n + d.seconds, 0))),
+      stat('Exercises, last 7 days', String(answers7(s)), ex.all ? `${ex.all} in all${ex.all_right != null ? `, ${pct(ex.all_right, ex.all)}` : ''}` : null),
       third),
     t ? el('p', { class: 'testline' },
       el('strong', {}, t.days_left > 0
@@ -276,18 +279,22 @@ function studentCard(member, data) {
         el('div', { class: 'pc-sub' }, `${testWhen(next.test)} \u00b7 ${fmtDay(next.test.date)}`))
       : el('div', { class: 'pc-num' }, el('div', { class: 'pc-val' }, '\u2013'), el('div', { class: 'pc-lbl' }, 'No test coming up')),
     el('div', { class: 'pc-num' },
-      el('div', { class: 'pc-val' }, (() => { const m = Math.round(avgSeconds(subjects, since) / 60); return m < 1 ? '0' : String(m); })()),
+      el('div', { class: 'pc-val' }, !since ? '\u2013'
+        : (() => { const m = Math.round(avgSeconds(subjects, since) / 60); return m < 1 ? '0' : String(m); })()),
       el('div', { class: 'pc-lbl' }, 'Minutes a day'),
       el('div', { class: 'pc-sub' }, (() => {
+        if (!since) return 'counted from the next time they open a path';
         const n = new Set(subjects.flatMap((s) => countedDays(s, since).map((d) => d.day))).size;
         return n >= 7 ? 'average, last 7 days' : n === 1 ? 'today so far' : `average, last ${n} days`;
       })())));
 
   const rows = subjects.map((s) => {
+    const n7 = answers7(s);
     const bits = [
       s.test ? `ready ${s.test.readiness.number}` : null,
       s.test && s.test.days_left >= 0 ? testWhen(s.test) : null,
-      perDay(avgSeconds([s], since)),
+      n7 ? `${n7} answers in 7 days` : 'no answers in 7 days',
+      since ? perDay(avgSeconds([s], since)) : null,
     ].filter(Boolean).join(' \u00b7 ');
     return el('details', { class: 'pc-row' },
       el('summary', {}, el('span', { class: 'pc-name' }, `\uD83D\uDCDA ${s.name}`), el('span', { class: 'pc-bits' }, bits)),
