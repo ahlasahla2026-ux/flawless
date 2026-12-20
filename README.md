@@ -314,9 +314,21 @@ right away.
 
 ## Live translator
 
-On a trip, **🗣️ Live translator** opens a screen where one phone listens to a Japanese guide and everyone on the
-trip reads what the guide says, live, on their own phone, in Hebrew or English. Each phone picks its language,
-text size, whether to show the Japanese too, and full screen; the screen stays on while it's open. **▶ Try the
+On a trip, **🗣️ Live translator** opens a screen where one phone listens to whoever is speaking (a guide, a
+seller, someone asked on the street) and everyone on the trip reads what they say, live, on their own phone, in
+Hebrew or English, and can have their phone read it aloud. Each phone picks its language, text size, whether to
+show the original words too, reading aloud (on or off, speed, say the last line again) and full screen; the
+screen stays on while it's open.
+
+The phone that listens picks the language spoken. It starts on the trip's first language: the admin lists the
+languages spoken there in **Edit trip** (`trip_details.languages`, [`0026_trip_languages.sql`](supabase/migrations/0026_trip_languages.sql);
+Japan: Japanese), and the others are a tap away.
+
+Reading aloud uses the phone's own voices (Web Speech `speechSynthesis`), so it costs nothing and each phone
+reads its own language. It reads finished sentences only, one at a time, and skips ahead if it falls behind.
+It's off on the phone that listens, so its microphone doesn't hear it; earphones help on the others. With
+ElevenLabs voices instead (Hebrew needs Eleven v3, about $0.08 per 1,000 characters) it would cost about $1 an
+hour per language, shared by everyone on the same voice; that isn't built. **▶ Try the
 demo** plays a made-up guide at the Hamaoka museum with no microphone and no paid service, and the family's
 phones see it too, so the whole flow can be tried before the trip.
 
@@ -325,11 +337,12 @@ phones see it too, so the whole flow can be tried before the trip.
 ```
 host phone: microphone (echo cancel, noise suppression) -> translator-worklet.js -> 16 kHz PCM, 100 ms chunks
   -> ElevenLabs Scribe v2 Realtime (WebSocket, single-use token from the `translator` edge function)
-  -> Japanese, word by word (partial) and per sentence (committed, after 0.7 s of silence)
+  -> the spoken language's text, word by word (partial) and per sentence (committed, after 0.7 s of silence)
   -> `translator` edge function: one translation per sentence into Hebrew + English together
      (Claude Haiku 5.5, with the trip, the plan item the host picked and the last 4 sentences as context)
   -> Supabase Realtime broadcast on the private channel trip-tr:<trip id>
   -> every family phone (only people who can open the trip: 0024_translator.sql)
+  -> optional: the phone's own voice reads the translation aloud
 ```
 
 - The guide's voice is processed once and each sentence is translated once, whatever the number of listeners;
@@ -367,6 +380,8 @@ Nothing paid runs until these steps are done, and translation stays off until it
 
 ### What it costs (estimates, not measured)
 
+For the languages: run [`0026_trip_languages.sql`](supabase/migrations/0026_trip_languages.sql) too.
+
 Prices: [ElevenLabs API](https://elevenlabs.io/pricing/api) Scribe v2 Realtime $0.22 an hour of sound;
 [Claude](https://platform.claude.com/docs/en/about-claude/pricing) Haiku 5.5 $0.10 / $0.50 per million input /
 output tokens; [Supabase Realtime](https://supabase.com/docs/guides/platform/manage-your-usage/realtime-messages)
@@ -379,9 +394,8 @@ for about half of them (about 560 translation calls of about 1,400 input and 120
 | 60-minute museum tour, 8 phones, Hebrew + English | $0.22 | about $0.10 to $0.20 | about 45,000 (free) |
 | 14 days, 2 hours a day (28 hours) | about $6 | about $3 to $6 | about 1.3 million (free) |
 
-On an ElevenLabs subscription the minutes come out of the plan's monthly allowance instead. Spoken translation
-(phase 2) isn't built yet: with ElevenLabs voices (Hebrew needs Eleven v3, $0.08 per 1,000 characters) it would
-add about $1 an hour per language, shared by everyone with the same voice; the phone's own voices would be free.
+On an ElevenLabs subscription the minutes come out of the plan's monthly allowance instead. Reading aloud uses
+the phones' own voices, so it adds nothing.
 
 ### Tested, and not yet
 
@@ -395,7 +409,7 @@ add about $1 an hour per language, shared by everyone with the same voice; the p
 
 ### Later phases
 
-Spoken translation with per-phone voice, speed and volume (phase 2); conversation mode and camera translation
+Picking a voice and ElevenLabs voices (phase 2); conversation mode and camera translation
 (phase 3); saved sessions with summaries, offline phrases and a usage dashboard (phase 4). Romaji isn't shown yet.
 
 The icons are drawn by `tools/icons.py` (needs Python with Pillow): `python3 tools/icons.py icons`.

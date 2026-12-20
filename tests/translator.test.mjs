@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   floatTo16, resample, bytesToBase64, pcmToBase64, Chunker, level, SegmentStore, readSegment, cleanText,
-  wantsProvisional, Stats, DEMO_SCRIPT, demoSteps, topicFor, CHUNK_SAMPLES,
+  wantsProvisional, Stats, DEMO_SCRIPT, demoSteps, topicFor, CHUNK_SAMPLES, LANGUAGES, sourceChoices, languageName,
 } from '../translator-core.js';
+import fs from 'node:fs';
 
 test('floatTo16 clips and scales', () => {
   assert.deepEqual([...floatTo16(new Float32Array([0, 1, -1, 2, -2, 0.5]))], [0, 32767, -32768, 32767, -32768, 16384]);
@@ -60,8 +61,9 @@ test('readSegment accepts only well-formed segments', () => {
   assert.equal(readSegment(null), null);
   assert.equal(readSegment({ seq: 'x', rev: 1 }), null);
   assert.equal(readSegment({ seq: 1, rev: -1 }), null);
-  const seg = readSegment({ sid: 'abc', seq: 2, rev: 3, ja: ' こんにちは\u0007 ', he: 'שלום', en: 7, final: true, done: 'yes', at: 5 });
-  assert.deepEqual(seg, { sid: 'abc', seq: 2, rev: 3, ja: 'こんにちは', he: 'שלום', en: '', final: true, done: false, at: 5 });
+  const seg = readSegment({ sid: 'abc', seq: 2, rev: 3, lang: 'ko', src: ' こんにちは\u0007 ', he: 'שלום', en: 7, final: true, done: 'yes', at: 5 });
+  assert.deepEqual(seg, { sid: 'abc', seq: 2, rev: 3, lang: 'ko', src: 'こんにちは', he: 'שלום', en: '', final: true, done: false, at: 5 });
+  assert.equal(readSegment({ seq: 1, rev: 1, lang: 'xx' }).lang, 'ja');
   assert.equal(cleanText('x'.repeat(3000)).length, 2000);
 });
 
@@ -90,15 +92,37 @@ test('the demo plays growing Japanese, an early guess, then the settled line', (
     const steps = demoSteps(line);
     const partials = steps.filter((s) => !s.final);
     assert.ok(partials.length > 3);
-    partials.forEach((s, i) => { if (i) assert.ok(s.ja.length > partials[i - 1].ja.length); assert.ok(line.ja.startsWith(s.ja)); });
+    partials.forEach((s, i) => { if (i) assert.ok(s.src.length > partials[i - 1].src.length); assert.ok(line.ja.startsWith(s.src)); });
     assert.equal(partials.filter((s) => s.he).length, 1);
     assert.ok(partials.find((s) => s.he).he.endsWith('\u2026'));
     const last = steps[steps.length - 1];
-    assert.deepEqual(last, { ja: line.ja, final: true, done: true, he: line.he, en: line.en });
+    assert.deepEqual(last, { src: line.ja, final: true, done: true, he: line.he, en: line.en });
     assert.equal(steps[steps.length - 2].done, undefined);
   }
 });
 
 test('topicFor names the trip channel the database checks', () => {
   assert.equal(topicFor('f7b86085-f1f2-4db1-92b6-ec078b29561a'), 'trip-tr:f7b86085-f1f2-4db1-92b6-ec078b29561a');
+});
+
+test('the trip languages come first, and the first is the default', () => {
+  const c = sourceChoices(['ko', 'xx', 'ja']);
+  assert.deepEqual(c.trip.map((l) => l.code), ['ko', 'ja']);
+  assert.equal(c.default, 'ko');
+  assert.ok(!c.other.some((l) => l.code === 'ko' || l.code === 'ja'));
+  assert.equal(c.trip.length + c.other.length, LANGUAGES.length);
+  assert.equal(sourceChoices().default, 'ja');
+  assert.equal(sourceChoices(null).default, 'ja');
+  assert.equal(languageName('ja'), 'Japanese');
+});
+
+test('the language list is the same in the page, the database and the server', async () => {
+  const page = LANGUAGES.map((l) => l.code);
+  assert.equal(new Set(page).size, page.length);
+  const sql = fs.readFileSync(new URL('../supabase/migrations/0026_trip_languages.sql', import.meta.url), 'utf8');
+  const listed = sql.match(/array\[([^\]]+)\]::text\[\]/)[1].match(/'([a-z]{2})'/g).map((x) => x.slice(1, 3));
+  assert.deepEqual(listed, page);
+  const server = await import('../supabase/functions/translator/translate.ts');
+  assert.deepEqual(Object.keys(server.LANGUAGES), page);
+  for (const l of LANGUAGES) assert.equal(server.LANGUAGES[l.code], l.name);
 });

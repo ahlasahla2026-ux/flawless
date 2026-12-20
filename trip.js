@@ -13,6 +13,7 @@ import { el, run, toast, openSheet, activityDates, todayIso, daysBetween } from 
 import { findPlace, mapStops, dayColor, hasSpot } from './places.js';
 import { makeTripMap } from './tripmap.js';
 import { openTranslator } from './translator.js';
+import { LANGUAGES, languageName } from './translator-core.js';
 import { loadTripFiles, filesBlock, showPasses, isPass, saveTripOffline } from './trip-files.js';
 import { openTripEmail } from './trip-email.js';
 
@@ -96,6 +97,19 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
     return data || [];
   }
 
+  // Before 0026 ran, a trip has no languages: they're left out.
+  let hasLanguages = true;
+  async function loadDetails() {
+    const ask = (cols) => supabase.from('trip_details').select(cols).eq('activity_id', trip.id).maybeSingle();
+    let { data, error } = await ask('destination, notes, languages');
+    if (error && /\blanguages\b/.test(error.message || '')) {
+      hasLanguages = false;
+      ({ data, error } = await ask('destination, notes'));
+    }
+    if (error) { toast(error.message || 'Something went wrong', true); return null; }
+    return data;
+  }
+
   async function load() {
     if (offline) {
       trip = { ...trip, ...offline.trip };
@@ -106,7 +120,7 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
     }
     const [act, details, plan, tf, session] = await Promise.all([
       run(supabase.from('activities').select('id, type, name, starts_on, ends_on').eq('id', trip.id).maybeSingle()),
-      run(supabase.from('trip_details').select('destination, notes').eq('activity_id', trip.id).maybeSingle()),
+      loadDetails(),
       loadPlan(),
       loadTripFiles(supabase, trip.id),
       supabase.auth.getSession(),
@@ -363,6 +377,7 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
         when ? el('span', { class: `tpill ${when.state}` }, when.text) : null),
       el('h2', {}, trip.name),
       trip.destination ? el('div', { class: 'thero-where' }, '\uD83D\uDCCD ', trip.destination) : null,
+      trip.languages?.length ? el('div', { class: 'thero-dates' }, '\uD83D\uDDE3\uFE0F ', trip.languages.map(languageName).join(', ')) : null,
       el('div', { class: 'thero-dates' }, activityDates(trip)),
       trip.notes ? el('p', { class: 'thero-notes' }, trip.notes) : null,
       offline ? el('p', { class: 'thero-saved' },
@@ -541,6 +556,19 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
     const where = el('input', { id: 'trip-where', maxlength: '120', placeholder: 'e.g. Tokyo and Kyoto', value: trip.destination || '' });
     const notes = el('textarea', { id: 'trip-notes', maxlength: '2000', placeholder: 'Optional: flights, hotel, anything everyone should know' });
     notes.value = trip.notes || '';
+    // Languages spoken there, in the order picked: the translator listens in the first one.
+    const picked = [...(trip.languages || [])];
+    const langBox = el('div', { class: 'tmap-days tlangs', role: 'group', 'aria-label': 'Languages spoken there' });
+    const drawLangs = () => langBox.replaceChildren(...LANGUAGES.map((l) => el('button', {
+      type: 'button', class: 'tchip', 'aria-pressed': String(picked.includes(l.code)),
+      onclick: () => {
+        const at = picked.indexOf(l.code);
+        if (at >= 0) picked.splice(at, 1);
+        else if (picked.length < 8) picked.push(l.code);
+        drawLangs();
+      },
+    }, l.name)));
+    drawLangs();
     const save = el('button', { type: 'submit' }, 'Save');
     body.append(el('form', {
       onsubmit: async (e) => {
@@ -553,6 +581,7 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
           }).eq('id', trip.id)),
           run(supabase.from('trip_details').update({
             destination: where.value.trim() || null, notes: notes.value.trim() || null,
+            ...(hasLanguages ? { languages: picked } : {}),
           }).eq('activity_id', trip.id)),
         ]);
         save.disabled = false;
@@ -565,6 +594,8 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
         el('div', {}, el('label', { class: 'field', for: 'trip-end' }, 'Ends'), end)),
       el('label', { class: 'field', for: 'trip-where' }, 'Where to'), where,
       el('label', { class: 'field', for: 'trip-notes' }, 'Notes for everyone'), notes,
+      hasLanguages ? el('div', { class: 'field' }, 'Languages spoken there (for the Live translator)') : null,
+      hasLanguages ? langBox : null,
       save));
   }
 

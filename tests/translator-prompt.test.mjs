@@ -5,25 +5,30 @@ import assert from 'node:assert/strict';
 
 const mod = await import('../supabase/functions/translator/translate.ts');
 
-test('buildRequest puts the context first and the Japanese last', () => {
-  const body = JSON.parse(mod.buildRequest('こんにちは', true, {
+test('buildRequest names the language, then the context, and the words last', () => {
+  const body = JSON.parse(mod.buildRequest('こんにちは', 'ja', true, {
     trip: 'Japan', destination: 'Japan', title: 'Hamaoka Nuclear Power Museum', place: null, notes: 'Until 10:30',
-  }, [{ ja: 'a', he: 'b', en: 'c' }]));
-  assert.deepEqual(Object.keys(body), ['context', 'partial', 'japanese']);
-  assert.equal(body.japanese, 'こんにちは');
+  }, [{ src: 'a', he: 'b', en: 'c' }]));
+  assert.deepEqual(Object.keys(body), ['speaker_language', 'context', 'partial', 'text']);
+  assert.equal(body.speaker_language, 'Japanese');
+  assert.equal(body.text, 'こんにちは');
+  assert.equal(JSON.parse(mod.buildRequest('x', 'fr', false, {}, [])).speaker_language, 'French');
   assert.equal(body.partial, true);
   assert.equal(body.context.current_stop, 'Hamaoka Nuclear Power Museum');
   assert.equal(body.context.address_or_place, undefined);
-  assert.equal(body.context.guide_said_just_before.length, 1);
+  assert.equal(body.context.said_just_before.length, 1);
 });
 
 test('cleanRecent keeps the last few lines and clips them', () => {
-  const recent = mod.cleanRecent(Array.from({ length: 9 }, (_, i) => ({ ja: `j${i}\n`, he: 'x'.repeat(900) })));
+  const recent = mod.cleanRecent(Array.from({ length: 9 }, (_, i) => ({ src: `j${i}\n`, he: 'x'.repeat(900) })));
   assert.equal(recent.length, mod.MAX_RECENT);
-  assert.equal(recent[0].ja, 'j5');
+  assert.equal(recent[0].src, 'j5');
   assert.equal(recent[0].he.length, 400);
   assert.deepEqual(mod.cleanRecent('nope'), []);
-  assert.deepEqual(mod.cleanRecent([{ he: 'no japanese' }]), []);
+  assert.deepEqual(mod.cleanRecent([{ he: 'no original' }]), []);
+  assert.equal(mod.readLanguage('ko'), 'ko');
+  assert.equal(mod.readLanguage('he'), 'ja');
+  assert.equal(mod.readLanguage(5), 'ja');
 });
 
 test('readTranslation checks the shape', () => {

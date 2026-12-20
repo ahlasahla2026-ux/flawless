@@ -9,8 +9,31 @@
 // Audio is processed once, each segment is translated once, and listeners only
 // receive text, so the cost doesn't grow with the number of listeners.
 
-export const SOURCE_LANG = 'ja';
 export const TARGETS = ['he', 'en'];
+export const DEFAULT_SOURCE = 'ja';
+
+// Languages a trip can list and the translator can listen to (ISO 639-1).
+// The same list is in supabase/migrations/0026_trip_languages.sql and
+// supabase/functions/translator/translate.ts; tests check they match.
+export const LANGUAGES = [
+  ['ja', 'Japanese', '\u65E5\u672C\u8A9E'], ['ko', 'Korean', '\uD55C\uAD6D\uC5B4'], ['zh', 'Chinese', '\u4E2D\u6587'],
+  ['th', 'Thai', '\u0E44\u0E17\u0E22'], ['vi', 'Vietnamese', 'Ti\u1EBFng Vi\u1EC7t'], ['id', 'Indonesian', 'Bahasa Indonesia'],
+  ['hi', 'Hindi', '\u0939\u093F\u0928\u094D\u0926\u0940'], ['ar', 'Arabic', '\u0627\u0644\u0639\u0631\u0628\u064A\u0629'], ['tr', 'Turkish', 'T\u00FCrk\u00E7e'],
+  ['el', 'Greek', '\u0395\u03BB\u03BB\u03B7\u03BD\u03B9\u03BA\u03AC'], ['ru', 'Russian', '\u0420\u0443\u0441\u0441\u043A\u0438\u0439'], ['pl', 'Polish', 'Polski'],
+  ['cs', 'Czech', '\u010Ce\u0161tina'], ['hu', 'Hungarian', 'Magyar'], ['fr', 'French', 'Fran\u00E7ais'],
+  ['es', 'Spanish', 'Espa\u00F1ol'], ['pt', 'Portuguese', 'Portugu\u00EAs'], ['it', 'Italian', 'Italiano'],
+  ['de', 'German', 'Deutsch'], ['nl', 'Dutch', 'Nederlands'], ['en', 'English', 'English'],
+].map(([code, name, own]) => ({ code, name, own }));
+
+export const languageName = (code) => LANGUAGES.find((l) => l.code === code)?.name || code;
+
+// The trip's languages first (in its order), then the rest; the default is the trip's first.
+export function sourceChoices(tripLanguages = []) {
+  const known = (tripLanguages || []).filter((c) => LANGUAGES.some((l) => l.code === c));
+  const first = known.map((c) => LANGUAGES.find((l) => l.code === c));
+  const rest = LANGUAGES.filter((l) => !known.includes(l.code));
+  return { trip: first, other: rest, default: known[0] || DEFAULT_SOURCE };
+}
 export const SAMPLE_RATE = 16000;     // what Scribe gets (pcm_16000)
 export const CHUNK_SAMPLES = 1600;    // 100 ms of audio per message
 export const BUFFER_SECONDS = 10;     // audio kept while the connection is back up
@@ -100,7 +123,8 @@ export function level(samples) {
 
 // ---------------------------------------------------------------------------
 // Segments: one per stretch of speech that Scribe commits.
-// { sid (which session), seq, rev, ja, he, en, final (Japanese settled),
+// { sid (which session), seq, rev, lang (spoken language), src (what was said),
+//   he, en, final (src settled),
 //   done (translation of the final Japanese arrived), at (host clock, ms) }
 // `rev` grows with every change on the host, so a phone that gets the same
 // segment twice, or out of order, keeps the newest.
@@ -148,7 +172,8 @@ export function readSegment(payload) {
   return {
     sid: cleanText(payload.sid, 20),
     seq, rev,
-    ja: cleanText(payload.ja),
+    lang: LANGUAGES.some((l) => l.code === payload.lang) ? payload.lang : DEFAULT_SOURCE,
+    src: cleanText(payload.src),
     he: cleanText(payload.he),
     en: cleanText(payload.en),
     final: payload.final === true,
@@ -159,7 +184,7 @@ export function readSegment(payload) {
 
 // ---------------------------------------------------------------------------
 // Translating while the guide is still talking.
-// Japanese often puts the point (and the "not") at the end of a sentence, so
+// Japanese (and Korean, Turkish, Hindi...) often puts the point, and the "not", at the end of a sentence, so
 // an early translation is shown faded and replaced when the sentence ends.
 // It's asked for at most every `gap` ms, once enough new words came in.
 
@@ -233,7 +258,7 @@ export const DEMO_SCRIPT = [
   },
 ];
 
-// The steps the demo plays for one line: the Japanese growing a few characters
+// The steps the demo plays for one line: the Japanese (src) growing a few characters
 // at a time, a faded early translation partway, then the settled line.
 export function demoSteps(line, { charsPerStep = 3 } = {}) {
   const steps = [];
@@ -241,7 +266,7 @@ export function demoSteps(line, { charsPerStep = 3 } = {}) {
   const early = Math.floor(total * 0.6);
   let shownEarly = false;
   for (let n = charsPerStep; n < total; n += charsPerStep) {
-    const step = { ja: line.ja.slice(0, n), final: false };
+    const step = { src: line.ja.slice(0, n), final: false };
     if (!shownEarly && n >= early) {
       shownEarly = true;
       step.he = cutWords(line.he, 0.55);
@@ -249,8 +274,8 @@ export function demoSteps(line, { charsPerStep = 3 } = {}) {
     }
     steps.push(step);
   }
-  steps.push({ ja: line.ja, final: true });
-  steps.push({ ja: line.ja, final: true, done: true, he: line.he, en: line.en });
+  steps.push({ src: line.ja, final: true });
+  steps.push({ src: line.ja, final: true, done: true, he: line.he, en: line.en });
   return steps;
 }
 

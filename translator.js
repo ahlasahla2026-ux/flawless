@@ -1,13 +1,17 @@
-// Live Guide translator (trip screen > Translator).
+// Live translator (trip screen > Live translator).
 //
-// One phone listens to the guide (the host). Everyone else on the trip opens the
-// same screen and reads what the guide says, live, in Hebrew or English. Each
-// phone picks its own language, text size and whether to show the Japanese.
+// One phone listens to whoever is speaking (the host phone): a guide, a seller,
+// someone asked on the street. Everyone else on the trip opens the same screen
+// and reads what they say, live, in Hebrew or English, and can have their phone
+// read it aloud. Each phone picks its own language, text size, whether to show
+// the original words, and whether to hear the translation.
 //
 // Host: microphone -> translator-worklet.js -> 16 kHz PCM -> ElevenLabs Scribe
 // over a WebSocket (a single-use token from the edge function `translator`;
-// the ElevenLabs key stays on the server) -> Japanese text -> `translator`
-// translates each segment once -> Supabase Realtime broadcast.
+// the ElevenLabs key stays on the server) -> text in the spoken language (the
+// trip's languages, 0026_trip_languages.sql) -> `translator` translates each
+// segment once -> Supabase Realtime broadcast. Reading aloud uses the phone's
+// own voices (speechSynthesis), so it costs nothing.
 // Listeners: Supabase Realtime only (private channel, 0024_translator.sql).
 // Demo: a scripted guide (translator-core.js) runs the same screen with no
 // microphone and no paid service, and shares it with the family's phones too.
@@ -15,6 +19,7 @@ import { el, toast } from './ui.js';
 import {
   SAMPLE_RATE, BUFFER_SECONDS, CHUNK_SAMPLES, topicFor, floatTo16, resample, pcmToBase64, Chunker, level,
   SegmentStore, readSegment, cleanText, wantsProvisional, Stats, DEMO_SCRIPT, DEMO_PLACE, demoSteps,
+  LANGUAGES, languageName, sourceChoices,
 } from './translator-core.js';
 
 const PREFS = 'flawless-translator';
@@ -22,10 +27,11 @@ const STT_URL = 'wss://api.elevenlabs.io/v1/speech-to-text/realtime';
 const HOST_QUIET_MS = 25_000;   // no word from the host for this long: the session is over
 const STATE_EVERY_MS = 8_000;
 const USAGE_EVERY_MS = 60_000;
-const PARTIAL_SEND_MS = 500;    // partial Japanese goes out at most twice a second (Realtime counts every message)
+const PARTIAL_SEND_MS = 500;    // partial text goes out at most twice a second (Realtime counts every message)
 
 const loadPrefs = () => {
-  try { return { lang: 'he', size: 1, ja: false, ...JSON.parse(localStorage.getItem(PREFS) || '{}') }; } catch { return { lang: 'he', size: 1, ja: false }; }
+  const base = { lang: 'he', size: 1, orig: false, speak: false, rate: 1 };
+  try { return { ...base, ...JSON.parse(localStorage.getItem(PREFS) || '{}') }; } catch { return base; }
 };
 
 // items: the trip's plan items, to pick where the guide is talking (context for the translation).
@@ -46,6 +52,8 @@ export function openTranslator(view, supabase, trip, { onBack, items = [] } = {}
   let closed = false;
   let me = { id: '', name: 'Someone' };
   let session = null;              // the running host or demo session
+  let source = sourceChoices(trip.languages).default; // the language the host will listen to
+  const speaker = makeSpeaker(() => prefs.rate);
   const timers = new Set();
   const every = (fn, ms) => { const t = setInterval(fn, ms); timers.add(t); return t; };
   const stopTimers = (list) => list.forEach((t) => { clearInterval(t); timers.delete(t); });
@@ -58,7 +66,7 @@ export function openTranslator(view, supabase, trip, { onBack, items = [] } = {}
   const peopleText = el('span', { class: 'trpeople' });
   const placeLine = el('div', { class: 'trplace' });
   const badge = el('span', { class: 'trbadge', hidden: true });
-  const log = el('div', { class: 'trlog', role: 'log', 'aria-live': 'polite', 'aria-label': 'What the guide is saying' });
+  const log = el('div', { class: 'trlog', role: 'log', 'aria-live': 'polite', 'aria-label': 'What is being said' });
   const emptyNote = el('p', { class: 'trempty' });
   const jump = el('button', { type: 'button', class: 'trjump', hidden: true, onclick: () => { follow = true; jump.hidden = true; toBottom(); } }, '\u2193 Jump to live');
   const controls = el('div', { class: 'trcontrols' });
@@ -67,7 +75,7 @@ export function openTranslator(view, supabase, trip, { onBack, items = [] } = {}
 
   const langButton = (code, label) => el('button', {
     type: 'button', class: 'tchip', lang: code, 'aria-pressed': String(prefs.lang === code),
-    onclick: () => { prefs.lang = code; savePrefs(); drawControls(); redrawAll(); },
+    onclick: () => { prefs.lang = code; savePrefs(); speaker?.stop(); drawControls(); redrawAll(); },
   }, label);
   const sizeButton = (delta, label, name) => el('button', {
     type: 'button', class: 'secondary small', 'aria-label': name,
@@ -82,10 +90,36 @@ export function openTranslator(view, supabase, trip, { onBack, items = [] } = {}
         sizeButton(-0.2, 'A\u2212', 'Smaller text'),
         sizeButton(0.2, 'A+', 'Bigger text'),
         el('button', {
-          type: 'button', class: 'secondary small', 'aria-pressed': String(prefs.ja), lang: 'ja',
-          onclick: () => { prefs.ja = !prefs.ja; savePrefs(); drawControls(); redrawAll(); },
-        }, '\u65E5\u672C\u8A9E'),
-        el('button', { type: 'button', class: 'secondary small', 'aria-label': 'Full screen', onclick: fullScreen }, '\u26F6')));
+          type: 'button', class: 'secondary small', 'aria-pressed': String(prefs.orig), 'aria-label': 'Show the original words',
+          onclick: () => { prefs.orig = !prefs.orig; savePrefs(); drawControls(); redrawAll(); },
+        }, 'Original'),
+        el('button', { type: 'button', class: 'secondary small', 'aria-label': 'Full screen', onclick: fullScreen }, '\u26F6')),
+      speakControls());
+  }
+
+  // Reading aloud: each phone, its own voice, at its own speed. Not on the phone
+  // that listens, or its microphone would hear it.
+  function speakControls() {
+    if (!speaker) return null;
+    const on = prefs.speak && role !== 'host';
+    return el('div', { class: 'trspeak' },
+      el('button', {
+        type: 'button', class: 'secondary small', 'aria-pressed': String(on), disabled: role === 'host',
+        onclick: () => {
+          prefs.speak = !prefs.speak;
+          savePrefs();
+          if (prefs.speak) speaker.unlock(); else speaker.stop();
+          drawControls();
+        },
+      }, on ? '\uD83D\uDD0A Reading aloud' : '\uD83D\uDD08 Read aloud'),
+      on ? el('button', {
+        type: 'button', class: 'secondary small', 'aria-label': 'Speed',
+        onclick: () => { prefs.rate = prefs.rate >= 1.2 ? 0.8 : Math.round((prefs.rate + 0.2) * 10) / 10; savePrefs(); drawControls(); },
+      }, `${prefs.rate}\u00D7`) : null,
+      on ? el('button', { type: 'button', class: 'secondary small', 'aria-label': 'Say the last line again', onclick: () => speaker.replay() }, '\u21BB') : null,
+      on && !speaker.hasVoice(prefs.lang)
+        ? el('p', { class: 'trsmall' }, `This phone has no ${prefs.lang === 'he' ? 'Hebrew' : 'English'} voice, so it may sound odd. Phone settings > Text to speech can add one.`)
+        : on ? el('p', { class: 'trsmall' }, 'Earphones help, so the phone listening doesn\u2019t hear it.') : null);
   }
 
   const root = el('div', { class: 'translator' },
@@ -108,13 +142,14 @@ export function openTranslator(view, supabase, trip, { onBack, items = [] } = {}
       : state === 'bad' ? 'Not connected' : 'Connecting\u2026';
     peopleText.textContent = people ? ` \u00B7 \uD83D\uDC65 ${people}` : '';
     const info = role === 'listener' ? hostInfo : session?.info();
-    placeLine.textContent = info?.place ? `\uD83D\uDCCD ${info.place}` : '';
+    placeLine.textContent = [info?.place ? `\uD83D\uDCCD ${info.place}` : '', info?.lang && hostLiveOrMine() ? `\uD83D\uDDE3\uFE0F ${languageName(info.lang)}` : '']
+      .filter(Boolean).join(' \u00B7 ');
     badge.hidden = !(info && (info.demo || info.paused));
     badge.textContent = info?.demo ? 'Demo' : info?.paused ? 'Paused' : '';
     emptyNote.textContent = store.list().some(visible) ? ''
       : role === 'listener'
-        ? (live ? 'Waiting for the guide to speak\u2026' : 'No one is translating on this trip right now.')
-        : 'Listening\u2026 the guide\u2019s words show here.';
+        ? (live ? 'Waiting for someone to speak\u2026' : 'No one is translating on this trip right now.')
+        : 'Listening\u2026 what\u2019s said shows here.';
     drawStart();
   }
 
@@ -123,35 +158,45 @@ export function openTranslator(view, supabase, trip, { onBack, items = [] } = {}
     startPanel.hidden = false;
     const live = hostLive();
     const ready = service && !service.error && service.listen;
+    const choices = sourceChoices(trip.languages);
+    if (!choices.trip.concat(choices.other).some((l) => l.code === source)) source = choices.default;
+    const option = (l) => el('option', { value: l.code, selected: l.code === source }, `${l.name} \u00B7 ${l.own}`);
+    const picker = el('select', { id: 'tr-source', onchange: (e) => { source = e.target.value; } },
+      choices.trip.length ? el('optgroup', { label: 'This trip' }, choices.trip.map(option)) : null,
+      el('optgroup', { label: choices.trip.length ? 'Other languages' : 'Languages' }, choices.other.map(option)));
     startPanel.replaceChildren(
       live ? el('p', { class: 'trnote' }, `${hostInfo.name || 'Someone'} is translating${hostInfo.demo ? ' a demo' : ''}. You\u2019ll see it here in your language.`)
-        : el('p', { class: 'trnote' }, 'One phone listens to the guide. Everyone on the trip reads it here, live, in Hebrew or English.'),
+        : el('p', { class: 'trnote' }, 'One phone listens to whoever is speaking: a guide, a seller, someone you asked on the street. Everyone on the trip reads it here, live, in Hebrew or English, and can have it read aloud.'),
+      live ? null : el('label', { class: 'field', for: 'tr-source' }, 'They speak'),
+      live ? null : picker,
       live ? null : el('div', { class: 'trbuttons' },
-        el('button', { type: 'button', class: 'primary', disabled: !ready, onclick: startHost }, '\uD83C\uDF99\uFE0F Listen to the guide'),
+        el('button', { type: 'button', class: 'primary', disabled: !ready, onclick: startHost }, '\uD83C\uDF99\uFE0F Listen and translate'),
         el('button', { type: 'button', class: 'secondary', onclick: startDemo }, '\u25B6 Try the demo')),
       live ? null : el('p', { class: 'trsmall' },
         !service ? 'Checking the translator service\u2026'
           : service.error ? 'The translator service isn\u2019t set up yet, so only the demo works.'
             : !service.listen ? 'Listening needs an ElevenLabs key on the server, so only the demo works for now.'
-              : `${service.translate ? '' : 'Translation is off on the server, so you\u2019ll see the Japanese only. '}` +
-                `${service.minutes_left} minutes left today. Please ask the guide if it\u2019s OK to record.`));
+              : `${service.translate ? '' : 'Translation is off on the server, so you\u2019ll see the original words only. '}` +
+                `${service.minutes_left} minutes left today. Please ask the person speaking if it\u2019s OK to record.`));
   }
+
+  const hostLiveOrMine = () => role !== 'listener' || hostLive();
 
   // -------------------------------------------------------------------------
   // Segments on screen
 
-  const visible = (seg) => !!(seg.ja || seg.he || seg.en);
+  const visible = (seg) => !!(seg.src || seg.he || seg.en);
 
   function draw(seg) {
     let node = nodes.get(seg.seq);
     if (!visible(seg)) { node?.remove(); nodes.delete(seg.seq); return; }
     const text = seg[prefs.lang];
-    const showJa = prefs.ja || !text;
+    const showOrig = prefs.orig || !text;
     const main = text
       ? el('p', { class: 'trtext', lang: prefs.lang, dir: prefs.lang === 'he' ? 'rtl' : 'ltr' }, text)
       : el('p', { class: 'trtext waiting' }, seg.final && translationOff() ? '' : '\u2026');
-    const ja = showJa && seg.ja ? el('p', { class: 'trja', lang: 'ja' }, seg.ja) : null;
-    const fresh = el('div', { class: 'trseg' + (seg.done ? '' : ' prov') }, main.textContent ? main : null, ja);
+    const orig = showOrig && seg.src ? el('p', { class: 'trorig', lang: seg.lang || 'ja', dir: 'auto' }, seg.src) : null;
+    const fresh = el('div', { class: 'trseg' + (seg.done ? '' : ' prov') }, main.textContent ? main : null, orig);
     if (node) node.replaceWith(fresh);
     else {
       const next = [...nodes.keys()].filter((s) => s > seg.seq).sort((a, b) => a - b)[0];
@@ -180,14 +225,23 @@ export function openTranslator(view, supabase, trip, { onBack, items = [] } = {}
 
   // A segment from another session (a new host, or the demo) starts a fresh screen.
   let sessionId = '';
-  function accept(seg) {
+  const spoken = new Set();      // segments already read aloud (or that arrived too late to read)
+  function accept(seg, { late = false } = {}) {
     if (!seg) return;
     if (seg.sid !== sessionId) {
       sessionId = seg.sid;
       store.clear();
+      spoken.clear();
+      speaker?.stop();
       redrawAll();
     }
     if (!store.upsert(seg)) return;
+    const now = store.get(seg.seq);
+    if (now.done && !spoken.has(now.seq)) {
+      spoken.add(now.seq);
+      const text = now[prefs.lang];
+      if (!late && text && prefs.speak && role !== 'host') speaker?.say(text, prefs.lang);
+    }
     draw(store.get(seg.seq));
     if (emptyNote.textContent) drawTop();
   }
@@ -219,13 +273,14 @@ export function openTranslator(view, supabase, trip, { onBack, items = [] } = {}
       .on('broadcast', { event: 'seg' }, ({ payload }) => { if (role === 'listener') accept(readSegment(payload)); })
       .on('broadcast', { event: 'backlog' }, ({ payload }) => {
         if (role !== 'listener' || !Array.isArray(payload?.segs)) return;
-        payload.segs.slice(-60).forEach((s) => accept(readSegment(s)));
+        payload.segs.slice(-60).forEach((s) => accept(readSegment(s), { late: true }));
       })
       .on('broadcast', { event: 'state' }, ({ payload }) => {
         if (role !== 'listener' || !payload || typeof payload !== 'object') return;
         const wasLive = hostLive();
         hostInfo = {
           live: payload.live === true, paused: payload.paused === true, demo: payload.demo === true,
+          lang: LANGUAGES.some((l) => l.code === payload.lang) ? payload.lang : '',
           translate: payload.translate !== false, place: cleanText(payload.place, 200), name: cleanText(payload.name, 40), seen: Date.now(),
         };
         if (!wasLive && hostInfo.live) send('hello', {});
@@ -265,7 +320,7 @@ export function openTranslator(view, supabase, trip, { onBack, items = [] } = {}
   // -------------------------------------------------------------------------
   // Host and demo sessions share how segments are made and sent.
 
-  function makeSegments({ share = true } = {}) {
+  function makeSegments({ share = true, lang = 'ja' } = {}) {
     const sid = Math.random().toString(36).slice(2, 10);
     let seq = 0;
     let rev = 0;
@@ -273,7 +328,7 @@ export function openTranslator(view, supabase, trip, { onBack, items = [] } = {}
     const pending = new Map(); // seq -> timer for a partial waiting to be sent
     const update = (s, change, now = false) => {
       const old = sessionId === sid ? store.get(s) : null;
-      const seg = { ...(old || { sid, seq: s, ja: '', he: '', en: '', final: false, done: false, at: Date.now() }), ...change, rev: ++rev };
+      const seg = { ...(old || { sid, seq: s, lang, src: '', he: '', en: '', final: false, done: false, at: Date.now() }), ...change, rev: ++rev };
       accept(seg);
       const latest = store.get(s);
       if (now || latest.final || latest.done) {
@@ -319,8 +374,10 @@ export function openTranslator(view, supabase, trip, { onBack, items = [] } = {}
     role = 'host';
     store.clear();
     redrawAll();
-    session = hostSession(stream, grant, ctx);
+    session = hostSession(stream, grant, ctx, source);
     retrack();
+    speaker?.stop();
+    drawControls();
     try {
       await session.begin();
     } catch (err) {
@@ -329,8 +386,8 @@ export function openTranslator(view, supabase, trip, { onBack, items = [] } = {}
     }
   }
 
-  function hostSession(stream, grant, firstContext) {
-    const segs = makeSegments();
+  function hostSession(stream, grant, firstContext, lang) {
+    const segs = makeSegments({ lang });
     let translate = grant.translate === true;
     let token = grant.token;
     let ctx = firstContext;
@@ -355,7 +412,7 @@ export function openTranslator(view, supabase, trip, { onBack, items = [] } = {}
     let place = choices.find((c) => c.now) || null;
 
     function info() {
-      return { sid: segs.sid, live: !ending, paused, demo: false, translate, place: place?.label || '', name: me.name };
+      return { sid: segs.sid, live: !ending, paused, demo: false, translate, lang, place: place?.label || '', name: me.name };
     }
     function announce() { send('state', info()); }
 
@@ -434,7 +491,7 @@ export function openTranslator(view, supabase, trip, { onBack, items = [] } = {}
 
     function connect() {
       const params = new URLSearchParams({
-        model_id: grant.model || 'scribe_v2_realtime', token, language_code: 'ja', audio_format: 'pcm_16000',
+        model_id: grant.model || 'scribe_v2_realtime', token, language_code: lang, audio_format: 'pcm_16000',
         commit_strategy: 'vad', vad_silence_threshold_secs: '0.7',
       });
       token = null; // single use
@@ -482,7 +539,7 @@ export function openTranslator(view, supabase, trip, { onBack, items = [] } = {}
         if (!gotPartial && speechAt) stats.add('partial', performance.now() - speechAt);
         gotPartial = true;
         const s = segs.seq;
-        segs.update(s, { ja: text, final: false });
+        segs.update(s, { src: text, final: false });
         maybeProvisional(s, text);
       } else if (type === 'committed_transcript') {
         const text = cleanText(msg.text, 600);
@@ -490,12 +547,12 @@ export function openTranslator(view, supabase, trip, { onBack, items = [] } = {}
         speechAt = 0;
         gotPartial = false;
         if (!text) {
-          if (store.get(s)) segs.update(s, { ja: '', he: '', en: '', final: true, done: true }, true);
+          if (store.get(s)) segs.update(s, { src: '', he: '', en: '', final: true, done: true }, true);
           return;
         }
         lastFinalJa = text;
         committedAt.set(s, performance.now());
-        segs.update(s, { ja: text, final: true }, true);
+        segs.update(s, { src: text, final: true }, true);
         segs.next();
         translateSeg(s, text, false);
       } else if (type === 'session_time_limit_exceeded') {
@@ -521,12 +578,12 @@ export function openTranslator(view, supabase, trip, { onBack, items = [] } = {}
         if (!partial) segs.update(s, { done: true }, true);
         return;
       }
-      const recent = store.list().filter((x) => x.seq < s && x.done && x.ja).slice(-4).map(({ ja, he, en }) => ({ ja, he, en }));
+      const recent = store.list().filter((x) => x.seq < s && x.done && x.src).slice(-4).map(({ src, he, en }) => ({ src, he, en }));
       try {
-        const out = await call('translate', { text, partial, item_id: place?.id || null, recent });
+        const out = await call('translate', { text, lang, partial, item_id: place?.id || null, recent });
         const seg = store.get(s);
         if (!seg || seg.done) return;
-        if (partial && seg.final && seg.ja !== text && seg.he) return; // an older guess; the full one is coming
+        if (partial && seg.final && seg.src !== text && seg.he) return; // an older guess; the full one is coming
         segs.update(s, { he: cleanText(out.he), en: cleanText(out.en), done: !partial }, true);
         if (!partial && committedAt.has(s)) stats.add('translate', performance.now() - committedAt.get(s));
         drawBar();
@@ -587,6 +644,7 @@ export function openTranslator(view, supabase, trip, { onBack, items = [] } = {}
       session = null;
       role = 'listener';
       retrack();
+      drawControls();
       drawTop();
     }
 
@@ -618,9 +676,9 @@ export function openTranslator(view, supabase, trip, { onBack, items = [] } = {}
     redrawAll();
     // When someone else is live on the trip, the demo stays on this phone.
     const share = !hostLive();
-    const segs = makeSegments({ share });
+    const segs = makeSegments({ share, lang: 'ja' });
     let ending = false;
-    const info = () => ({ sid: segs.sid, live: !ending, paused: false, demo: true, translate: true, place: DEMO_PLACE, name: me.name });
+    const info = () => ({ sid: segs.sid, live: !ending, paused: false, demo: true, translate: true, lang: 'ja', place: DEMO_PLACE, name: me.name });
     const announce = () => segs.send('state', info());
     let line = 0;
     let step = 0;
@@ -628,7 +686,7 @@ export function openTranslator(view, supabase, trip, { onBack, items = [] } = {}
     const tick = () => {
       if (ending) return;
       const s = steps[step];
-      const change = { ja: s.ja, final: s.final };
+      const change = { src: s.src, final: s.final };
       if (s.he) Object.assign(change, { he: s.he, en: s.en, done: !!s.done });
       segs.update(segs.seq, change);
       step += 1;
@@ -655,7 +713,7 @@ export function openTranslator(view, supabase, trip, { onBack, items = [] } = {}
     }
     hostBar.hidden = false;
     hostBar.replaceChildren(
-      el('p', { class: 'trnote' }, share ? 'Demo: a made-up guide in Japanese. Other phones on this trip see it too.' : 'Demo: a made-up guide in Japanese, on this phone only.'),
+      el('p', { class: 'trnote' }, share ? 'Demo: a made-up guide in Japanese. Other phones on this trip see it too, and can read it aloud.' : 'Demo: a made-up guide in Japanese, on this phone only.'),
       el('div', { class: 'trbuttons' }, el('button', { type: 'button', class: 'danger', onclick: end }, '\u25A0 End demo')));
     session = { info, announce, backlog: throttle(segs.backlog, 2000), end };
     retrack();
@@ -684,6 +742,7 @@ export function openTranslator(view, supabase, trip, { onBack, items = [] } = {}
     if (closed) return;
     closed = true;
     session?.end();
+    speaker?.stop();
     timers.forEach(clearInterval);
     document.removeEventListener('visibilitychange', onVisible);
     wake?.release().catch(() => {});
@@ -704,6 +763,46 @@ export function openTranslator(view, supabase, trip, { onBack, items = [] } = {}
   joinChannel().catch(() => { channelState = 'bad'; drawTop(); });
   call('status').then((s) => { service = s; }, () => { service = { error: true }; }).finally(drawTop);
   return { close };
+}
+
+// The phone's own voices. One line at a time; if lines pile up (a fast talker),
+// it skips ahead to the newest so the voice doesn't fall behind.
+function makeSpeaker(rate) {
+  const synth = typeof window !== 'undefined' ? window.speechSynthesis : null;
+  if (!synth || typeof window.SpeechSynthesisUtterance !== 'function') return null;
+  const tags = { he: 'he-IL', en: 'en-US' };
+  let queue = [];
+  let busy = false;
+  let last = null;
+  const voiceFor = (lang) => {
+    const voices = synth.getVoices() || [];
+    return voices.find((v) => v.lang?.toLowerCase().replace('_', '-') === tags[lang].toLowerCase())
+      || voices.find((v) => v.lang?.toLowerCase().startsWith(lang === 'he' ? 'he' : lang) || (lang === 'he' && v.lang?.toLowerCase().startsWith('iw')));
+  };
+  const speak = (item) => {
+    const u = new window.SpeechSynthesisUtterance(item.text);
+    u.lang = tags[item.lang] || item.lang;
+    const voice = voiceFor(item.lang);
+    if (voice) u.voice = voice;
+    u.rate = rate();
+    u.onend = u.onerror = () => { busy = false; next(); };
+    busy = true;
+    last = item;
+    synth.speak(u);
+  };
+  const next = () => {
+    if (busy || !queue.length) return;
+    if (queue.length > 2) queue = queue.slice(-1);
+    speak(queue.shift());
+  };
+  return {
+    say(text, lang) { queue.push({ text, lang }); next(); },
+    replay() { if (!last) return; synth.cancel(); queue = []; busy = false; speak(last); },
+    stop() { queue = []; busy = false; synth.cancel(); },
+    // Phones only start speaking from a tap: an empty line on the tap opens the way.
+    unlock() { try { synth.cancel(); const u = new window.SpeechSynthesisUtterance(' '); u.volume = 0; synth.speak(u); } catch { /* not allowed */ } },
+    hasVoice: (lang) => !!voiceFor(lang),
+  };
 }
 
 function newContext(rate) {

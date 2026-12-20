@@ -557,7 +557,7 @@ ul.mini li:first-child { border-top: 0; }
 .translator .trtext { margin: 0; font-size: calc(1.45rem * var(--trsize)); line-height: 1.4; font-weight: 600; overflow-wrap: anywhere; }
 .translator .trtext.waiting { color: var(--muted); }
 .translator .trseg.prov .trtext { opacity: .6; font-weight: 500; }
-.translator .trja { margin: 4px 0 0; font-size: calc(1.05rem * var(--trsize)); color: var(--muted); line-height: 1.6;
+.translator .trorig { margin: 4px 0 0; font-size: calc(1.05rem * var(--trsize)); color: var(--muted); line-height: 1.6;
                     font-family: "Hiragino Sans", "Noto Sans JP", "Yu Gothic", system-ui, sans-serif; }
 .translator .trjump { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); width: auto; min-height: 40px;
                       padding: 8px 16px; border-radius: 999px; box-shadow: 0 4px 12px rgba(0,0,0,.2); }
@@ -565,7 +565,11 @@ ul.mini li:first-child { border-top: 0; }
                           display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; border-top: 1px solid var(--line); }
 .translator .trlangs, .translator .trtools { display: flex; gap: 6px; flex-wrap: wrap; }
 .translator .trlangs .tchip { min-height: 44px; padding: 8px 16px; font-size: 1rem; }
-.translator .trtools button { min-height: 44px; min-width: 44px; }
+.translator .trtools button, .translator .trspeak button { min-height: 44px; min-width: 44px; }
+.translator .trspeak { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; width: 100%; }
+.translator .trspeak .trsmall { width: 100%; margin: 0; }
+.translator .trstart select { margin-bottom: 10px; }
+.tlangs { flex-wrap: wrap; margin-bottom: 12px; }
 .translator button[aria-pressed="true"]:not(.tchip) { background: var(--accent-soft); border-color: var(--accent); }
 @media (prefers-contrast: more) {
   .translator .trtext { font-weight: 700; }
