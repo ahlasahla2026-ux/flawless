@@ -466,7 +466,7 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
     const ctx = fileCtx(i.id, i.title);
     const onChange = ctx.onChange;
     ctx.onChange = () => { close(); onChange(); };
-    body.append(
+    body.append(...[
       el('p', { class: 'tview-when muted' },
         [i.day ? `${dayLabel(i.day)} \u00b7 ${dayFmt.format(isoToDate(i.day))}` : 'Idea, no day yet', hhmm(i.at)]
           .filter(Boolean).join(' \u00b7 ')),
@@ -475,7 +475,7 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
       el('div', { class: 'field tview-files' }, 'Files, tickets and QR codes'),
       filesBlock(mine, ctx),
       isAdmin ? el('div', { class: 'actions' },
-        el('button', { type: 'button', class: 'secondary', onclick: () => { close(); itemSheet(days, i); } }, 'Edit this item')) : null);
+        el('button', { type: 'button', class: 'secondary', onclick: () => { close(); itemSheet(days, i); } }, 'Edit this item')) : null].filter(Boolean));
   }
 
   // Add or change one thing in the plan (admins only).

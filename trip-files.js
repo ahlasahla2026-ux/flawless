@@ -111,6 +111,7 @@ export async function deleteFile(supabase, f) {
   const { data, error } = await supabase.from('trip_files').delete().eq('id', f.id).select('id');
   if (error) { toast(error.message, true); return false; }
   if (!data?.length) { toast('Only the person who added it, or the admin, can delete it', true); return false; }
+  // The row is gone; the stored file goes too (an emailed one, since 0028, by anyone on the trip).
   await supabase.storage.from(BUCKET).remove([f.path]); // a leftover stored file is harmless; the row is gone
   await cacheDelete(f.id);
   return true;
@@ -261,13 +262,13 @@ export async function showPasses(supabase, passes, start = 0, title = '') {
   const prev = el('button', { type: 'button', class: 'fpass-nav', 'aria-label': 'Previous', onclick: () => go(-1) }, '\u2039');
   const next = el('button', { type: 'button', class: 'fpass-nav', 'aria-label': 'Next', onclick: () => go(1) }, '\u203A');
   const missing = el('p', { class: 'fpass-missing', hidden: true }, 'This one isn\u2019t saved on this phone yet. Open the trip once with a connection.');
-  box.append(
+  box.append(...[
     el('div', { class: 'fpass-top' },
       el('div', {}, el('div', { class: 'fpass-title' }, title), caption),
       el('button', { type: 'button', class: 'fpass-close', onclick: close }, 'Close')),
     el('div', { class: 'fpass-stage' }, img, missing),
     passes.length > 1 ? el('div', { class: 'fpass-bar' }, prev, count, next) : null,
-    el('p', { class: 'fpass-tip' }, 'Turn the screen brightness up for the scanner.'));
+    el('p', { class: 'fpass-tip' }, 'Turn the screen brightness up for the scanner.')].filter(Boolean));
   let touchX = null;
   box.addEventListener('touchstart', (e) => { touchX = e.touches[0].clientX; }, { passive: true });
   box.addEventListener('touchend', (e) => {
@@ -373,7 +374,7 @@ export function filesBlock(files, ctx) {
     const mine = f.added_by && f.added_by === me;
     const more = offline ? null : el('button', {
       type: 'button', class: 'secondary small fmore', 'aria-label': `Options for ${f.name}`,
-      onclick: (e) => { e.stopPropagation(); fileOptions(f, mine || isAdmin); },
+      onclick: (e) => { e.stopPropagation(); fileOptions(f, mine || isAdmin || f.source === 'email'); },
     }, '\u22EF');
     return el('li', { class: 'fitem' },
       el('button', {
@@ -387,6 +388,9 @@ export function filesBlock(files, ctx) {
       more);
   }
 
+  // The files that came with the same email, in this list.
+  const sameMail = (f) => files.filter((g) => g.mail_id && g.mail_id === f.mail_id);
+
   function fileOptions(f, canDelete) {
     const { body, close } = openSheet(f.name, null, 'Close');
     const done = () => { close(); onChange?.(); };
@@ -395,7 +399,7 @@ export function filesBlock(files, ctx) {
       el('option', { value: '' }, 'Not placed yet'),
       items.map((i) => el('option', { value: i.id }, `${i.day ? `${i.day.slice(8)}/${i.day.slice(5, 7)} ` : ''}${i.title}`)));
     move.value = f.plan_id || '';
-    body.append(
+    body.append(...[
       isImage(f) ? act(isPass(f) ? 'Show as a document instead' : '\uD83C\uDFAB Show full screen as a ticket / QR', async () => {
         if (await updateFile(supabase, f, { show_as: isPass(f) ? 'doc' : 'pass' })) done();
       }) : null,
@@ -410,10 +414,16 @@ export function filesBlock(files, ctx) {
         if ((move.value || null) === (f.plan_id || null)) { close(); return; }
         if (await updateFile(supabase, f, { plan_id: move.value || null })) { toast('Moved'); done(); }
       }),
-      canDelete ? act('Delete', async () => {
-        if (!window.confirm(`Delete \u201c${f.name}\u201d?`)) return;
+      canDelete && f.mail_id && sameMail(f).length > 1 ? act(`Delete this email\u2019s ${sameMail(f).length} files`, async () => {
+        if (!window.confirm(`Delete all ${sameMail(f).length} files from \u201c${f.trip_mail?.subject || 'this email'}\u201d? They go for everyone on the trip, and can\u2019t be brought back.`)) return;
+        let gone = 0;
+        for (const g of sameMail(f)) if (await deleteFile(supabase, g)) gone += 1;
+        if (gone) { toast(gone === 1 ? 'Deleted' : `${gone} files deleted`); done(); }
+      }, 'bad') : null,
+      canDelete ? act(f.mail_id && sameMail(f).length > 1 ? 'Delete only this file' : 'Delete', async () => {
+        if (!window.confirm(`Delete \u201c${f.name}\u201d? It goes for everyone on the trip, and can\u2019t be brought back.`)) return;
         if (await deleteFile(supabase, f)) { toast('Deleted'); done(); }
-      }, 'bad') : null);
+      }, 'bad') : null].filter(Boolean));
   }
 
   return el('div', { class: 'files' },
