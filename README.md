@@ -2,7 +2,16 @@
 
 A family app for our activities. Everything in it is an **activity** with a type:
 
-- a **trip** (🧳): where to, a countdown, and a day-by-day plan with times and places;
+- a **trip** (🧳): where to, a countdown, a **map** of the plan, and a day-by-day plan with times and places.
+  The map (`tripmap.js`, [Leaflet](https://leafletjs.com) with [OpenStreetMap](https://www.openstreetmap.org/copyright)
+  tiles, free and with no key) shows each plan item as a numbered pin in its day's colour, with a chip per day and a
+  dashed line through each day's stops; a pin opens the item and a directions link. Each item's spot is looked up
+  once, when the admin saves its place, with OpenStreetMap's free [Nominatim](https://operations.osmfoundation.org/policies/nominatim/)
+  search (one request a second at most, answers kept, no search-as-you-type), and kept on the item
+  (`trip_plan.lat`, `lng`, `geo_label`, [`0023_trip_plan_places.sql`](supabase/migrations/0023_trip_plan_places.sql));
+  coordinates or a Google Maps link typed as the place need no lookup, and the admin can put a pin by hand.
+  Changing a place clears its old spot. Map tiles are never saved for offline use (OpenStreetMap's tile policy),
+  so the map needs a connection; the list works offline as before. Leaflet is kept in `vendor/leaflet` (BSD-2-Clause);
 - a **learning path** (📚): a subject and, for the 9th-grade Math path, lessons, practice and a test plan;
 - a **tournament** (🏸): one draw's rounds and matches with game scores and live state, following one player.
   The page reads the matches again every 30 seconds; the admin taps a match to record its score, and the
@@ -69,6 +78,8 @@ After signing in:
 - `app.js` does the sign-in with `supabase-js`, loaded from a CDN, then picks the screen:
   `admin.js` (the dashboard) or `member.js` (join request, waiting, or your activities).
   `ui.js` has small shared helpers.
+- `places.js` finds a plan item's spot and orders the map's pins (tested with `node --test tests/places.test.mjs`);
+  `tripmap.js` draws the map.
 - `activities.js` lists the activity types: each type's icon, its fields in the "new activity" form, its one-line
   summary and the screen it opens. `trip.js` is the trip screen; `learn.js` is the learning path screen.
 - `supabase/migrations/0009_activities.sql` holds what all activities share (`activities`, `activity_members`)

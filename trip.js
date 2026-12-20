@@ -1,7 +1,15 @@
-// A trip: where to, the countdown, and a day-by-day plan (tables trip_details
-// and trip_plan, supabase/migrations/0009). Everyone on the trip sees it; the
-// admin adds and changes the plan. The database enforces that, not this page.
+// A trip: where to, the countdown, a map of the plan, and a day-by-day plan
+// (tables trip_details and trip_plan, supabase/migrations/0009 and 0023).
+// Everyone on the trip sees it; the admin adds and changes the plan. The
+// database enforces that, not this page.
+//
+// The map (tripmap.js) shows every plan item whose place has been found, as a
+// numbered pin in its day's colour. A place is looked up once, when the admin
+// saves it, and kept with the item (places.js); the admin can also put a pin
+// on the map by hand.
 import { el, run, toast, openSheet, activityDates, todayIso, daysBetween } from './ui.js';
+import { findPlace, mapStops, dayColor, hasSpot } from './places.js';
+import { makeTripMap } from './tripmap.js';
 
 const MAX_DAYS = 60; // a longer trip shows only the days that have something planned
 const dayFmt = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
@@ -45,29 +53,52 @@ function tripDays(trip, items) {
   return [...days].sort();
 }
 
+// Spots are kept to about a metre (6 decimals).
+const round = (x) => Math.round(x * 1e6) / 1e6;
+
 const mapsLink = (place) =>
   `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place)}`;
 
 export function openTrip(view, supabase, trip, { onBack, isAdmin = false } = {}) {
   let drawSeq = 0;
+  // Before 0023 ran, plan items have no spot on the map: the map then stays away.
+  let hasPlaces = true;
+  let mapCtl = null;       // the map on screen (tripmap.js), taken down before each redraw
+  let mapSection = null;
+  let dayFilter;           // the day the map shows ("YYYY-MM-DD"), 'ideas', or null for all; undefined: not chosen yet
+  let refreshMap = () => {}; // redraws the day chips and the pins after dayFilter changes
+
+  async function loadPlan() {
+    const ask = (cols) => supabase.from('trip_plan').select(cols).eq('activity_id', trip.id)
+      .order('day', { ascending: true, nullsFirst: false })
+      .order('at', { ascending: true, nullsFirst: true })
+      .order('created_at', { ascending: true });
+    const basic = 'id, day, at, title, place, notes';
+    let { data, error } = await ask(`${basic}, lat, lng, geo_label`);
+    if (error && /\b(lat|lng|geo_label)\b/.test(error.message || '')) {
+      hasPlaces = false;
+      ({ data, error } = await ask(basic));
+    }
+    if (error) { toast(error.message || 'Something went wrong', true); return null; }
+    return data || [];
+  }
 
   async function load() {
     const [act, details, plan] = await Promise.all([
       run(supabase.from('activities').select('id, type, name, starts_on, ends_on').eq('id', trip.id).maybeSingle()),
       run(supabase.from('trip_details').select('destination, notes').eq('activity_id', trip.id).maybeSingle()),
-      run(supabase.from('trip_plan').select('id, day, at, title, place, notes').eq('activity_id', trip.id)
-        .order('day', { ascending: true, nullsFirst: false })
-        .order('at', { ascending: true, nullsFirst: true })
-        .order('created_at', { ascending: true })),
+      loadPlan(),
     ]);
     if (!act || act === true) return null;
     trip = { ...trip, ...act, ...(details && details !== true ? details : {}) };
     return Array.isArray(plan) ? plan : [];
   }
 
-  async function draw() {
+  async function draw({ keepScroll = false } = {}) {
     const seq = ++drawSeq;
-    view.replaceChildren(el('p', { class: 'muted center' }, 'Loading\u2026'));
+    const scrollY = window.scrollY;
+    if (mapCtl) { mapCtl.remove(); mapCtl = null; }
+    if (!keepScroll) view.replaceChildren(el('p', { class: 'muted center' }, 'Loading\u2026'));
     const items = await load();
     if (seq !== drawSeq) return;
     if (!items) {
@@ -78,19 +109,26 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false } = {})
     const today = todayIso();
     const days = tripDays(trip, items);
     const ideas = items.filter((i) => !i.day);
+    const { stops, missing } = hasPlaces ? mapStops(items, days) : { stops: [], missing: [] };
+    const stopOf = new Map(stops.map((s) => [s.item.id, s]));
+    if (dayFilter === undefined) {
+      // On a trip day, start the map on today when today has stops.
+      dayFilter = stops.some((s) => s.day === today) ? today : null;
+    }
 
-    const dayPanels = days.map((day) => {
+    const dayPanels = days.map((day, index) => {
       const dayItems = items.filter((i) => i.day === day);
-      const number = trip.starts_on ? daysBetween(trip.starts_on, day) + 1 : null;
-      const label = number && number >= 1 && (!trip.ends_on || day <= trip.ends_on) ? `Day ${number}` : 'Extra day';
+      const label = dayLabel(day);
       return el('section', { class: 'panel tday' + (day === today ? ' today' : '') },
         el('div', { class: 'tday-head' },
           el('div', {},
-            el('div', { class: 'tday-num' }, label, day === today ? el('span', { class: 'tnow' }, 'Today') : null),
+            el('div', { class: 'tday-num' },
+              hasPlaces ? el('span', { class: 'tdot', style: `--c:${dayColor(index)}`, 'aria-hidden': 'true' }) : null,
+              label, day === today ? el('span', { class: 'tnow' }, 'Today') : null),
             el('div', { class: 'tday-date' }, dayFmt.format(isoToDate(day)))),
           isAdmin ? el('button', { type: 'button', class: 'secondary small', onclick: () => itemSheet(days, { day }) }, '+ Add') : null),
         dayItems.length
-          ? el('ul', { class: 'tlist' }, dayItems.map((i) => itemRow(i, days)))
+          ? el('ul', { class: 'tlist' }, dayItems.map((i) => itemRow(i, days, stopOf.get(i.id))))
           : el('p', { class: 'tempty' }, 'Nothing planned yet'));
     });
 
@@ -101,18 +139,156 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false } = {})
             el('div', { class: 'tday-date' }, 'Things to do, no day yet')),
           isAdmin ? el('button', { type: 'button', class: 'secondary small', onclick: () => itemSheet(days, { day: null }) }, '+ Add') : null),
         ideas.length
-          ? el('ul', { class: 'tlist' }, ideas.map((i) => itemRow(i, days)))
+          ? el('ul', { class: 'tlist' }, ideas.map((i) => itemRow(i, days, stopOf.get(i.id))))
           : el('p', { class: 'tempty' }, 'No ideas yet'))
       : null;
 
+    mapSection = hasPlaces ? mapPanel(seq, days, stops, missing) : null;
     view.replaceChildren(el('div', { class: 'trip' },
       backButton(),
       hero(),
+      mapSection,
       days.length || ideasPanel ? null
         : el('p', { class: 'empty' }, 'Nothing planned yet.'),
       ...dayPanels,
       ideasPanel));
-    window.scrollTo(0, 0);
+    window.scrollTo(0, keepScroll ? scrollY : 0);
+  }
+
+  function dayLabel(day) {
+    const number = trip.starts_on ? daysBetween(trip.starts_on, day) + 1 : null;
+    return number && number >= 1 && (!trip.ends_on || day <= trip.ends_on) ? `Day ${number}` : 'Extra day';
+  }
+
+  // The map of the whole plan, with a chip per day to show one day at a time.
+  function mapPanel(seq, days, stops, missing) {
+    if (!stops.length && !missing.length) return null; // no item has a place yet
+    const box = el('div', { class: 'tmap-box', role: 'region', 'aria-label': 'Map of the trip plan' });
+    const status = el('p', { class: 'tmap-status', role: 'status' });
+    const shown = () => stops.filter((s) => (dayFilter === null ? true
+      : dayFilter === 'ideas' ? !s.day : s.day === dayFilter));
+
+    const chipDays = days.filter((d) => stops.some((s) => s.day === d));
+    const chips = el('div', { class: 'tmap-days', role: 'group', 'aria-label': 'Show on the map' });
+    const drawChips = () => {
+      const chip = (value, text, color) => el('button', {
+        type: 'button', class: 'tchip', 'aria-pressed': String(dayFilter === value),
+        style: color ? `--c:${color}` : null,
+        onclick: () => { dayFilter = value; drawChips(); showStops(); },
+      }, text);
+      chips.replaceChildren(
+        chip(null, 'All days'),
+        ...chipDays.map((d) => chip(d, dayLabel(d), dayColor(days.indexOf(d)))),
+        stops.some((s) => !s.day) ? chip('ideas', 'Ideas', dayColor(-1)) : null);
+    };
+    const showStops = () => {
+      const list = shown();
+      mapCtl?.show(list.length ? list : stops);
+      status.textContent = stops.length ? '' : 'No places on the map yet.';
+    };
+    if (dayFilter !== null && dayFilter !== 'ideas' && !chipDays.includes(dayFilter)) dayFilter = null;
+    drawChips();
+    refreshMap = () => { drawChips(); showStops(); };
+
+    const findButton = isAdmin && missing.length
+      ? el('button', { type: 'button', class: 'secondary small', onclick: (e) => findMissing(e.currentTarget, missing) },
+        `\uD83D\uDCCD Find ${missing.length === 1 ? '1 place' : `${missing.length} places`} on the map`)
+      : null;
+    const missingNote = missing.length
+      ? el('p', { class: 'tmap-missing' },
+        missing.length === 1 ? '1 place isn\u2019t on the map yet' : `${missing.length} places aren\u2019t on the map yet`,
+        isAdmin ? '' : `. The admin can pin ${missing.length === 1 ? 'it' : 'them'}.`)
+      : null;
+    const locate = el('button', {
+      type: 'button', class: 'secondary small', 'aria-label': 'Show where I am',
+      onclick: async (e) => {
+        const b = e.currentTarget;
+        b.disabled = true;
+        try { await mapCtl?.locate(); } catch (err) { toast(err.message, true); }
+        b.disabled = false;
+      },
+    }, '\uD83D\uDCCD Me');
+
+    const section = el('section', { class: 'panel tmap' },
+      el('div', { class: 'tday-head' },
+        el('div', {},
+          el('div', { class: 'tday-num' }, '\uD83D\uDDFA\uFE0F Map'),
+          el('div', { class: 'tday-date' }, `${stops.length === 1 ? '1 place' : `${stops.length} places`}` +
+            (chipDays.length ? ` over ${chipDays.length === 1 ? '1 day' : `${chipDays.length} days`}` : ''))),
+        locate),
+      stops.length ? chips : null,
+      box,
+      status,
+      missingNote || findButton ? el('div', { class: 'tmap-foot' }, missingNote, findButton) : null);
+
+    makeTripMap(box, { onMovePin: isAdmin ? movePin : null })
+      .then((ctl) => {
+        if (seq !== drawSeq) { ctl.remove(); return; }
+        mapCtl = ctl;
+        showStops();
+      })
+      .catch(() => {
+        box.replaceChildren(el('p', { class: 'tmap-off' }, 'The map couldn\u2019t load. It needs an internet connection.'));
+      });
+    return section;
+  }
+
+  function focusOnMap(stop) {
+    if (!mapCtl || !mapSection) return;
+    // Show every day again when the map is on another day than this stop's.
+    if (dayFilter !== null && dayFilter !== (stop.day || 'ideas')) {
+      dayFilter = null;
+      refreshMap();
+    }
+    mapSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    mapCtl.focus(stop.item.id);
+  }
+
+  // Admins: the next tap on the map is where this item is.
+  function movePin(item) {
+    if (!mapCtl || !mapSection) { toast('The map isn\u2019t ready yet', true); return; }
+    mapSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const banner = el('div', { class: 'tmap-pick', role: 'status' },
+      el('span', {}, `Tap the map where \u201c${item.title}\u201d is`),
+      el('button', { type: 'button', class: 'secondary small', onclick: () => { cancel(); banner.remove(); } }, 'Cancel'));
+    mapSection.querySelector('.tmap-box').before(banner);
+    const cancel = mapCtl.pick(async ({ lat, lng }) => {
+      banner.remove();
+      const ok = await run(supabase.from('trip_plan')
+        .update({ lat: round(lat), lng: round(lng), geo_label: 'Pinned on the map' }).eq('id', item.id), 'Pin saved');
+      if (ok) draw({ keepScroll: true });
+    });
+  }
+
+  // Look up one item's place and keep the spot with it. Returns 'found', 'none' or 'error'.
+  async function locateItem(item) {
+    let spot;
+    try {
+      spot = await findPlace(item.place, trip.destination);
+    } catch {
+      return 'error';
+    }
+    if (!spot) return 'none';
+    const ok = await run(supabase.from('trip_plan')
+      .update({ lat: round(spot.lat), lng: round(spot.lng), geo_label: spot.label }).eq('id', item.id));
+    return ok ? 'found' : 'error';
+  }
+
+  async function findMissing(button, missing) {
+    button.disabled = true;
+    let found = 0;
+    let failed = 0;
+    for (const [k, item] of missing.entries()) {
+      button.textContent = `Finding ${k + 1} of ${missing.length}\u2026`;
+      const result = await locateItem(item);
+      if (result === 'found') found += 1;
+      if (result === 'error') failed += 1;
+    }
+    const left = missing.length - found;
+    toast(found === missing.length ? 'All places are on the map'
+      : `${found} found. ${left} not found${failed ? ' (the map search didn\u2019t answer)' : ''}: open ${left === 1 ? 'it' : 'them'} and use \u201cPin on the map\u201d.`,
+    found !== missing.length);
+    draw({ keepScroll: true });
   }
 
   function backButton() {
@@ -132,7 +308,16 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false } = {})
       isAdmin ? el('button', { type: 'button', class: 'secondary small thero-edit', onclick: editTrip }, 'Edit trip') : null);
   }
 
-  function itemRow(i, days) {
+  function itemRow(i, days, stop) {
+    // Its pin on the map: the same number and colour; tapping it shows the pin.
+    const pin = stop
+      ? el('button', {
+        type: 'button', class: 'tpin', style: `--c:${stop.color}`,
+        'aria-label': `Show \u201c${i.title}\u201d on the map`,
+        onclick: (e) => { e.stopPropagation(); focusOnMap(stop); },
+        onkeydown: (e) => e.stopPropagation(),
+      }, stop.number ? String(stop.number) : '\u2605')
+      : null;
     const content = [
       el('div', { class: 'ttime' }, hhmm(i.at) || '\u00b7'),
       el('div', { class: 'tbody' },
@@ -142,6 +327,7 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false } = {})
             onclick: (e) => e.stopPropagation() }, '\uD83D\uDCCD ', i.place)
           : null,
         i.notes ? el('div', { class: 'tnotes' }, i.notes) : null),
+      pin,
     ];
     if (!isAdmin) return el('li', { class: 'titem' }, ...content);
     const open = () => itemSheet(days, i);
@@ -176,12 +362,21 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false } = {})
           day: day.value || null, at: at.value || null, title: title.value.trim(),
           place: place.value.trim() || null, notes: notes.value.trim() || null,
         };
+        const back = hasPlaces ? 'id, place, lat' : 'id, place';
         const q = existing
-          ? supabase.from('trip_plan').update(row).eq('id', item.id)
-          : supabase.from('trip_plan').insert({ ...row, activity_id: trip.id });
-        const ok = await run(q, existing ? 'Saved' : 'Added');
+          ? supabase.from('trip_plan').update(row).eq('id', item.id).select(back).single()
+          : supabase.from('trip_plan').insert({ ...row, activity_id: trip.id }).select(back).single();
+        const saved = await run(q, existing ? 'Saved' : 'Added');
         save.disabled = false;
-        if (ok) { close(); draw(); }
+        if (!saved) return;
+        close();
+        // A new or changed place (0023 clears the old spot when the place changes): find it on the map.
+        if (hasPlaces && saved.place && saved.lat == null) {
+          const result = await locateItem(saved);
+          if (result === 'none') toast(`\u201c${saved.place}\u201d wasn\u2019t found on the map. Open it and use \u201cPin on the map\u201d.`, true);
+          if (result === 'error') toast('Saved, but the map search didn\u2019t answer. Try \u201cFind on the map\u201d later.', true);
+        }
+        draw({ keepScroll: true });
       },
     },
       el('div', { class: 'row' },
@@ -190,6 +385,7 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false } = {})
       el('label', { class: 'field', for: 'plan-title' }, 'What'), title,
       el('label', { class: 'field', for: 'plan-place' }, 'Where'), place,
       el('label', { class: 'field', for: 'plan-notes' }, 'Notes'), notes,
+      existing && hasPlaces ? pinRow(item, close) : null,
       el('div', { class: 'actions' }, save, remove));
 
     remove?.addEventListener('click', async () => {
@@ -197,9 +393,31 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false } = {})
       remove.disabled = true;
       const ok = await run(supabase.from('trip_plan').delete().eq('id', item.id), 'Deleted');
       remove.disabled = false;
-      if (ok) { close(); draw(); }
+      if (ok) { close(); draw({ keepScroll: true }); }
     });
     body.append(form);
+  }
+
+  // In the item's sheet (admins): where it is on the map, and ways to set it.
+  function pinRow(item, closeSheet) {
+    const onMap = hasSpot(item);
+    const act = (label, fn) => el('button', { type: 'button', class: 'secondary small', onclick: fn }, label);
+    return el('div', { class: 'tpinrow' },
+      el('div', { class: 'field' }, 'On the map'),
+      el('p', { class: 'tpinwhere' }, onMap ? `\uD83D\uDCCD ${item.geo_label || 'Pinned'}` : 'Not on the map yet'),
+      el('div', { class: 'tpinacts' },
+        act(onMap ? 'Move the pin' : 'Pin on the map', () => { closeSheet(); movePin(item); }),
+        item.place && !onMap ? act('Find on the map', async (e) => {
+          e.currentTarget.disabled = true;
+          const result = await locateItem(item);
+          if (result === 'found') { toast('Found on the map'); closeSheet(); draw({ keepScroll: true }); return; }
+          e.currentTarget.disabled = false;
+          toast(result === 'none' ? 'Not found. Use \u201cPin on the map\u201d instead.' : 'The map search didn\u2019t answer. Try again later.', true);
+        }) : null,
+        onMap ? act('Remove the pin', async () => {
+          const ok = await run(supabase.from('trip_plan').update({ lat: null, lng: null, geo_label: null }).eq('id', item.id), 'Pin removed');
+          if (ok) { closeSheet(); draw({ keepScroll: true }); }
+        }) : null));
   }
 
   // Change the trip's name, dates, destination and notes (admins only).
