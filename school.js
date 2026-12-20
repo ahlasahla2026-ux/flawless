@@ -286,8 +286,21 @@ function effortOf(subjects) {
   return days ? { score: Math.round((100 * credit) / days), days } : null;
 }
 
+// How long ago, in plain words: "just now", "25 minutes ago", "10 hours ago", "3 days ago".
+export function ago(iso, now = Date.now()) {
+  const mins = Math.max(0, Math.floor((now - new Date(iso).getTime()) / 60000));
+  if (mins < 1) return 'just now';
+  if (mins < 60) return mins === 1 ? '1 minute ago' : `${mins} minutes ago`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 48) return hours === 1 ? '1 hour ago' : `${hours} hours ago`;
+  return `${Math.floor(hours / 24)} days ago`;
+}
+// When the student last practised on it: their latest answer, handed-in test or time on a
+// learning screen (school_dashboard's last_active).
+const lastPractice = (s) => (s.last_active ? `Last practice: ${ago(s.last_active)}` : 'Not practised yet');
+
 // One card per activity: its name and test date, then three numbers (readiness, effort, minutes a
-// day). Tapping the card opens that activity's full progress card (subjectCard).
+// day), then when they last practised. Tapping the card opens its full progress card (subjectCard).
 function activityCard(s, since, today) {
   const effort = effortOf([s]);
   const avg = since ? avgSeconds([s], since, today) : null;
@@ -304,7 +317,8 @@ function activityCard(s, since, today) {
       el('div', { class: 'pc-big' },
         num(s.test ? String(s.test.readiness.number) : '\u2013', 'Readiness'),
         num(effort ? String(effort.score) : '\u2013', 'Effort'),
-        num(mins === null ? '\u2013' : String(mins), 'Min a day'))),
+        num(mins === null ? '\u2013' : String(mins), 'Min a day')),
+      el('div', { class: 'pc-last muted small', title: s.last_active ? fmtTime(s.last_active) : '' }, lastPractice(s))),
     subjectCard(s));
 }
 
