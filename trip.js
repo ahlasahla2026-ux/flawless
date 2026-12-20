@@ -309,7 +309,11 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
       status,
       missingNote || findButton ? el('div', { class: 'tmap-foot' }, missingNote, findButton) : null);
 
-    makeTripMap(box, { onMovePin: isAdmin ? movePin : null })
+    makeTripMap(box, {
+      onMovePin: isAdmin ? movePin : null,
+      filesOf: (id) => fileCount(id),
+      onOpenFiles: filesOk ? (item) => itemView(days, item) : null,
+    })
       .then((ctl) => {
         if (seq !== drawSeq) { ctl.remove(); return; }
         mapCtl = ctl;
@@ -431,7 +435,7 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
             onclick: (e) => e.stopPropagation() }, '\uD83D\uDCCD ', i.place)
           : null,
         i.notes ? el('div', { class: 'tnotes' }, i.notes) : null),
-      filesBadge(i),
+      filesBadge(i, days),
       pin,
     ];
     // With files (0025), anyone taps an item to see its files; the admin also edits it there.
@@ -443,20 +447,30 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
     }, ...content);
   }
 
-  // The item's tickets at a glance: a button straight to them, or how many files it has.
-  function filesBadge(i) {
+  // How many files an item has, and how many are tickets (for the list and the map).
+  function fileCount(id) {
+    if (!filesOk) return null;
+    const mine = files.filter((f) => f.plan_id === id);
+    return { count: mine.length, passes: mine.filter(isPass).length };
+  }
+
+  // The item's files at a glance: 🎫 opens its tickets straight away, 📎 opens its files.
+  function filesBadge(i, days) {
     if (!filesOk) return null;
     const mine = files.filter((f) => f.plan_id === i.id);
     if (!mine.length) return null;
     const passes = mine.filter(isPass);
-    if (passes.length) {
-      return el('button', {
+    const docs = mine.length - passes.length;
+    const stop = (e) => e.stopPropagation();
+    return el('span', { class: 'tbadges' },
+      passes.length ? el('button', {
         type: 'button', class: 'tpass', 'aria-label': `Show the tickets for \u201c${i.title}\u201d`,
-        onclick: (e) => { e.stopPropagation(); showPasses(supabase, passes, 0, i.title); },
-        onkeydown: (e) => e.stopPropagation(),
-      }, `\uD83C\uDFAB${passes.length > 1 ? ` ${passes.length}` : ''}`);
-    }
-    return el('span', { class: 'tfiles', 'aria-label': `${mine.length} files` }, `\uD83D\uDCCE ${mine.length}`);
+        onclick: (e) => { stop(e); showPasses(supabase, passes, 0, i.title); }, onkeydown: stop,
+      }, `\uD83C\uDFAB${passes.length > 1 ? ` ${passes.length}` : ''}`) : null,
+      docs ? el('button', {
+        type: 'button', class: 'tfiles', 'aria-label': `${docs === 1 ? '1 file' : `${docs} files`} on \u201c${i.title}\u201d`,
+        onclick: (e) => { stop(e); itemView(days, i); }, onkeydown: stop,
+      }, `\uD83D\uDCCE ${docs}`) : null);
   }
 
   // One item: its details and its files; the admin can edit it from here.
