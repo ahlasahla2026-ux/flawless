@@ -14,7 +14,7 @@ import { findPlace, mapStops, dayColor, hasSpot } from './places.js';
 import { makeTripMap } from './tripmap.js';
 import { openTranslator } from './translator.js';
 import { LANGUAGES, languageName } from './translator-core.js';
-import { loadTripFiles, filesBlock, showPasses, isPass, saveTripOffline } from './trip-files.js';
+import { loadTripFiles, filesBlock, showPasses, isPass, saveTripOffline, rereadMails } from './trip-files.js';
 import { openTripEmail } from './trip-email.js';
 
 const MAX_DAYS = 60; // a longer trip shows only the days that have something planned
@@ -191,6 +191,20 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
           el('div', {}, el('div', { class: 'tday-num' }, '\uD83D\uDCE5 Not placed yet'),
             el('div', { class: 'tday-date' }, offline ? 'Files with no plan item'
               : 'Tap \u22EF on a file to put it on its plan item'))),
+        !offline && loose.some((f) => f.mail_id) ? el('button', {
+          type: 'button', class: 'secondary small treread',
+          onclick: async (e) => {
+            const b = e.currentTarget;
+            b.disabled = true;
+            b.textContent = 'Reading\u2026';
+            const ids = loose.filter((f) => f.mail_id).map((f) => f.mail_id);
+            const placed = await rereadMails(supabase, ids);
+            const total = new Set(ids).size;
+            toast(placed ? `${placed} of ${total} placed on the plan` : 'Still couldn\u2019t tell where it goes. Tap \u22EF to place it.', !placed);
+            lastSave = 0;
+            draw({ keepScroll: true });
+          },
+        }, '\uD83D\uDD04 Read the emails again') : null,
         filesBlock(loose, fileCtx(null, 'Trip files', items)))
       : null;
 

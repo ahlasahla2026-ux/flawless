@@ -163,3 +163,31 @@ test('pickAttachments keeps PDFs and QR-like pictures, drops logos', () => {
     ['invoice.pdf', 'application/pdf', 'doc'],
   ]);
 });
+
+// Text as unpdf takes it out of Booking.com-style PDFs (made with reportlab and
+// LibreOffice for the test): English, and Hebrew with its spaces gone.
+const FWD_BODY = '---------- Forwarded message ---------\nFrom: Eyal <someone@example.com>\nSubject: Booking #5136467506\n\nSee attached.';
+const EN_PDF = 'EN The HOUSE Asakusa Nitenmon\nBooking confirmation\nBooking number: 5136467506 PIN code: 1234\nCHECK-IN\nThursday 8 April 2027\nfrom 15:00\nCHECK-OUT\nSunday 11 April 2027\nuntil 10:00\nRooms 1 Nights 3\nAddress: 2-6-3 Asakusa, Taito-ku, Tokyo';
+const HE_PDF = "MIMARU SUITES Kyoto Central\nאישור הזמנה\nמספר הזמנה:5136467506\nצ'ק-אין: יום ראשון,25באפריל2027החל מ-15:00\nצ'ק-אאוט: יום שלישי,27באפריל2027עד11:00\nחדר אחד,2לילות,4אורחים";
+
+test('a forwarded Booking.com email with its details only in the PDF', () => {
+  const bodyOnly = readConfirmation({ subject: 'Fwd: Booking #5136467506', text: FWD_BODY }, trip, items);
+  assert.equal(bodyOnly.plan_id, null); // what happened with the first real one
+  const r = readConfirmation({ subject: 'Fwd: Booking #5136467506', text: `${FWD_BODY}\n\n${EN_PDF}` }, trip, items);
+  assert.equal(r.kind, 'hotel');
+  assert.deepEqual(r.dates, ['2027-04-08', '2027-04-11']);
+  assert.equal(r.booking_ref, '5136467506');
+  assert.equal(r.plan_id, 'hotel1');
+});
+
+test('a Hebrew Booking.com PDF, words run together', () => {
+  const r = readConfirmation({ subject: 'Booking #5136467506', text: `${FWD_BODY}\n\n${HE_PDF}` }, trip, items);
+  assert.equal(r.kind, 'hotel');
+  assert.deepEqual(r.dates, ['2027-04-25', '2027-04-27']);
+  assert.equal(r.plan_id, 'hotel2');
+});
+
+test('Hebrew dates that came out of a PDF backwards', () => {
+  assert.deepEqual(findDates('ןיא-ק\'צ 2027 לירפאב 25', trip), ['2027-04-25']);
+  assert.deepEqual(findDates('לירפאב8', trip), ['2027-04-08']);
+});
