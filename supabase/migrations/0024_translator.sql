@@ -76,3 +76,8 @@ drop policy if exists translator_usage_admin_read on public.translator_usage;
 create policy translator_usage_admin_read on public.translator_usage
   for select to authenticated
   using (public.is_admin());
+
+-- The edge function `translator` uses the service role, which in this project has no
+-- default read or write on public tables: give it just what it needs.
+grant select on public.activities, public.trip_details, public.trip_plan to service_role;
+grant select, insert on public.translator_usage to service_role;
