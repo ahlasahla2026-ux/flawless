@@ -519,3 +519,55 @@ ul.mini li:first-child { border-top: 0; }
 .rem-acts { margin-bottom: 6px; }
 .rem-form textarea { min-height: 72px; }
 .rem-switch { margin-top: 10px; }
+
+/* Live translator (translator.js): big, high-contrast subtitles that are easy
+   to read outdoors with one hand. --trsize is the reader's own text size. */
+.trip-hero .thero-translate { margin-top: 14px; background: #fff; color: #1e3a8a; }
+.translator { --trsize: 1; display: flex; flex-direction: column; gap: 10px; min-height: calc(100vh - 60px); background: var(--bg); }
+.translator:fullscreen { padding: 16px; min-height: 100vh; }
+.translator .trtop { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.translator .trconn { font-size: .9rem; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+.translator .trdot { width: 10px; height: 10px; border-radius: 50%; background: #9ca3af; display: inline-block; }
+.translator .trdot.ok { background: var(--ok); }
+.translator .trdot.bad { background: var(--bad); }
+.translator .trhead h2 { margin: 0; display: flex; align-items: center; gap: 8px; }
+.translator .trbadge { font-size: .75rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+.translator .trplace { color: var(--muted); font-size: .92rem; margin-top: 2px; overflow-wrap: anywhere; }
+.translator .trstart, .translator .trhost { background: var(--card); border-radius: 16px; padding: 14px; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+.translator .trnote { margin: 0 0 10px; }
+.translator .trsmall { margin: 8px 0 0; font-size: .85rem; color: var(--muted); }
+.translator .trbuttons { display: flex; gap: 8px; flex-wrap: wrap; }
+.translator .trbuttons > button { flex: 1 1 140px; }
+.translator button.danger { background: var(--bad); }
+.translator .trmic { display: flex; align-items: center; gap: 8px; font-weight: 600; margin-bottom: 10px; }
+.translator .trrec { width: 12px; height: 12px; border-radius: 50%; background: #dc2626; animation: trpulse 1.4s infinite; }
+.translator .trmic.off .trrec { background: #9ca3af; animation: none; }
+@keyframes trpulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .translator .trrec { animation: none; } }
+.translator .trmeter { flex: 1; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.translator .trmeter > span { display: block; height: 100%; width: 0; background: var(--ok); transition: width .08s linear; }
+.translator .trpick { display: block; font-size: .9rem; margin-top: 10px; }
+.translator .trpick select { margin: 4px 0 0; }
+.translator .trlogwrap { position: relative; flex: 1; display: flex; flex-direction: column; min-height: 45vh; }
+.translator .trlog { flex: 1; overflow-y: auto; max-height: 62vh; padding: 4px 2px 40px; overscroll-behavior: contain; }
+.translator:fullscreen .trlog { max-height: none; }
+.translator .trempty { color: var(--muted); text-align: center; margin: 24px 0; }
+.translator .trempty:empty { display: none; }
+.translator .trseg { padding: 10px 2px; border-bottom: 1px solid var(--line); }
+.translator .trtext { margin: 0; font-size: calc(1.45rem * var(--trsize)); line-height: 1.4; font-weight: 600; overflow-wrap: anywhere; }
+.translator .trtext.waiting { color: var(--muted); }
+.translator .trseg.prov .trtext { opacity: .6; font-weight: 500; }
+.translator .trja { margin: 4px 0 0; font-size: calc(1.05rem * var(--trsize)); color: var(--muted); line-height: 1.6;
+                    font-family: "Hiragino Sans", "Noto Sans JP", "Yu Gothic", system-ui, sans-serif; }
+.translator .trjump { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); width: auto; min-height: 40px;
+                      padding: 8px 16px; border-radius: 999px; box-shadow: 0 4px 12px rgba(0,0,0,.2); }
+.translator .trcontrols { position: sticky; bottom: 0; background: var(--bg); padding: 8px 0 max(8px, env(safe-area-inset-bottom));
+                          display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; border-top: 1px solid var(--line); }
+.translator .trlangs, .translator .trtools { display: flex; gap: 6px; flex-wrap: wrap; }
+.translator .trlangs .tchip { min-height: 44px; padding: 8px 16px; font-size: 1rem; }
+.translator .trtools button { min-height: 44px; min-width: 44px; }
+.translator button[aria-pressed="true"]:not(.tchip) { background: var(--accent-soft); border-color: var(--accent); }
+@media (prefers-contrast: more) {
+  .translator .trtext { font-weight: 700; }
+  .translator .trseg.prov .trtext { opacity: .8; }
+}

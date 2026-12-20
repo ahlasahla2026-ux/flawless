@@ -1,5 +1,6 @@
 // A trip: where to, the countdown, a map of the plan, and a day-by-day plan
-// (tables trip_details and trip_plan, supabase/migrations/0009 and 0023).
+// (tables trip_details and trip_plan, supabase/migrations/0009 and 0023), and
+// the Live translator (translator.js).
 // Everyone on the trip sees it; the admin adds and changes the plan. The
 // database enforces that, not this page.
 //
@@ -10,6 +11,7 @@
 import { el, run, toast, openSheet, activityDates, todayIso, daysBetween } from './ui.js';
 import { findPlace, mapStops, dayColor, hasSpot } from './places.js';
 import { makeTripMap } from './tripmap.js';
+import { openTranslator } from './translator.js';
 
 const MAX_DAYS = 60; // a longer trip shows only the days that have something planned
 const dayFmt = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
@@ -67,6 +69,7 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false } = {})
   let mapSection = null;
   let dayFilter;           // the day the map shows ("YYYY-MM-DD"), 'ideas', or null for all; undefined: not chosen yet
   let refreshMap = () => {}; // redraws the day chips and the pins after dayFilter changes
+  let planItems = [];        // the plan as last drawn, for the translator's "where" list
 
   async function loadPlan() {
     const ask = (cols) => supabase.from('trip_plan').select(cols).eq('activity_id', trip.id)
@@ -106,6 +109,7 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false } = {})
       return;
     }
 
+    planItems = items;
     const today = todayIso();
     const days = tripDays(trip, items);
     const ideas = items.filter((i) => !i.day);
@@ -307,6 +311,14 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false } = {})
       trip.destination ? el('div', { class: 'thero-where' }, '\uD83D\uDCCD ', trip.destination) : null,
       el('div', { class: 'thero-dates' }, activityDates(trip)),
       trip.notes ? el('p', { class: 'thero-notes' }, trip.notes) : null,
+      el('button', {
+        type: 'button', class: 'thero-translate',
+        onclick: () => {
+          if (mapCtl) { mapCtl.remove(); mapCtl = null; }
+          drawSeq += 1; // a map still loading is dropped
+          openTranslator(view, supabase, trip, { items: planItems, onBack: () => draw() });
+        },
+      }, '\uD83D\uDDE3\uFE0F Live translator'),
       isAdmin ? el('button', { type: 'button', class: 'secondary small thero-edit', onclick: editTrip }, 'Edit trip') : null);
   }
 
