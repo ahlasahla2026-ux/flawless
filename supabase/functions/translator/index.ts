@@ -73,8 +73,10 @@ async function usedToday(tripId: string, kind: "listen" | "translate") {
   return (data || []).reduce((sum, r) => sum + (r.amount || 0), 0);
 }
 
-const log = (tripId: string, userId: string, kind: "listen" | "translate", amount: number, provider: string) =>
-  service.from("translator_usage").insert({ activity_id: tripId, user_id: userId, kind, amount, provider });
+// tokens: what a translation used, from Claude's answer (0031), for the trip's cost estimate.
+const log = (tripId: string, userId: string, kind: "listen" | "translate", amount: number, provider: string,
+  tokens: { in_tokens?: number; out_tokens?: number } = {}) =>
+  service.from("translator_usage").insert({ activity_id: tripId, user_id: userId, kind, amount, provider, ...tokens });
 
 const translateOn = () => env("TRANSLATE_PROVIDER") === "claude" && !!env("ANTHROPIC_API_KEY");
 
@@ -104,7 +106,14 @@ async function translate(text: string, lang: string, partial: boolean, place: Pl
   } as any);
   if (response.stop_reason === "refusal") throw new Error("refusal");
   const block = response.content.find((b: { type: string }) => b.type === "text") as { text: string } | undefined;
-  return readTranslation(JSON.parse(block?.text ?? ""));
+  const u = response.usage || {};
+  return {
+    out: readTranslation(JSON.parse(block?.text ?? "")),
+    tokens: {
+      in_tokens: (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0),
+      out_tokens: u.output_tokens || 0,
+    },
+  };
 }
 
 Deno.serve(async (req: Request) => {
@@ -177,8 +186,8 @@ Deno.serve(async (req: Request) => {
         }
         const started = Date.now();
         const place = await placeFor(tripId, body.item_id);
-        const out = await translate(text, readLanguage(body.lang), body.partial === true, place, cleanRecent(body.recent));
-        await log(tripId, userId, "translate", text.length, `claude:${env("TRANSLATE_MODEL") || "claude-haiku-5-5"}`);
+        const { out, tokens } = await translate(text, readLanguage(body.lang), body.partial === true, place, cleanRecent(body.recent));
+        await log(tripId, userId, "translate", text.length, `claude:${env("TRANSLATE_MODEL") || "claude-haiku-5-5"}`, tokens);
         return reply(200, { ...out, ms: Date.now() - started });
       }
 

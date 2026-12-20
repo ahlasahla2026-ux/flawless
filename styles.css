@@ -668,5 +668,15 @@ ul.mini li:first-child { border-top: 0; }
 .ask-items { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .ask-item { width: auto; min-height: 32px; font-size: .85rem; white-space: normal; text-align: start; }
 .ask-left { margin: 2px 0 0; font-size: .85rem; text-align: center; }
+/* Usage and cost (trip-costs.js) */
+.cost-lead { font-weight: 600; margin: 0 0 12px; }
+.cost-wrap { overflow-x: auto; }
+.cost { width: 100%; border-collapse: collapse; font-size: .95rem; }
+.cost th, .cost td { padding: 8px 6px; border-bottom: 1px solid var(--line); text-align: end; vertical-align: top; }
+.cost th[scope="row"], .cost thead th:first-child { text-align: start; font-weight: 600; }
+.cost thead th { font-size: .85rem; color: var(--muted); font-weight: 600; }
+.cost-sub { font-weight: 400; font-size: .82rem; color: var(--muted); }
+.cost-total th, .cost-total td { font-weight: 700; border-bottom: 0; }
+.cost-note { font-size: .85rem; margin: 10px 0 0; }
 .fmenu { display: grid; gap: 10px; padding: 8px 0 4px; }
 .fmenu button { min-height: 52px; font-size: 1.05rem; text-align: start; padding: 10px 16px; }
