@@ -249,14 +249,16 @@ export async function openParentView(view, supabase, a, onBack) {
 // day and the readiness for the nearest test, then one line per path. Tapping a path opens its
 // full progress card (subjectCard). Only the paths where this person is the parent appear.
 
-// The days to average over: the last 7, but none before time started being counted.
-function countedDays(subject, since) {
-  return (subject.days || []).filter((d) => !since || d.day >= since);
+// The days to average over: finished days only (today joins once it's over, since practice often
+// comes in the evening), the last 7, none before time started being counted.
+function countedDays(subject, since, today) {
+  return (subject.days || []).filter((d) => (!since || d.day >= since) && (!today || d.day < today));
 }
-function avgSeconds(subjects, since) {
+// Average seconds a day over those days, or null when no counted day has finished yet.
+function avgSeconds(subjects, since, today) {
   const days = new Map();
-  for (const s of subjects) for (const d of countedDays(s, since)) days.set(d.day, (days.get(d.day) || 0) + d.seconds);
-  return days.size ? [...days.values()].reduce((a, b) => a + b, 0) / days.size : 0;
+  for (const s of subjects) for (const d of countedDays(s, since, today)) days.set(d.day, (days.get(d.day) || 0) + d.seconds);
+  return days.size ? [...days.values()].reduce((a, b) => a + b, 0) / days.size : null;
 }
 const testWhen = (t) => (t.days_left === 0 ? 'test today' : t.days_left === 1 ? 'test tomorrow' : `test in ${t.days_left} days`);
 
@@ -286,9 +288,10 @@ function effortOf(subjects) {
 
 // One card per activity: its name and test date, then three numbers (readiness, effort, minutes a
 // day). Tapping the card opens that activity's full progress card (subjectCard).
-function activityCard(s, since) {
+function activityCard(s, since, today) {
   const effort = effortOf([s]);
-  const mins = since ? Math.round(avgSeconds([s], since) / 60) : null;
+  const avg = since ? avgSeconds([s], since, today) : null;
+  const mins = avg === null ? null : Math.round(avg / 60);
   const num = (val, label) => el('div', { class: 'pc-num' },
     el('div', { class: 'pc-val' }, val), el('div', { class: 'pc-lbl' }, label));
   return el('details', { class: 'panel pc-act' },
@@ -314,7 +317,7 @@ function studentGroup(member, data) {
     el('div', { class: 'pc-head' }, avatar(member), el('h2', {}, displayName(member))),
     !data ? el('section', { class: 'panel' }, el('p', { class: 'muted' }, 'This couldn\u2019t be loaded.'))
       : !subjects.length ? el('section', { class: 'panel' }, el('p', { class: 'muted' }, `${name} isn\u2019t a student on your paths yet.`))
-        : subjects.map((s) => activityCard(s, data.tracking_since)));
+        : subjects.map((s) => activityCard(s, data.tracking_since, data.today)));
 }
 
 export function drawParentTab(supabase, kids) {

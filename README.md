@@ -47,7 +47,7 @@ After signing in:
   People, Activities). A learning path has **student** (practises, and gets its items on היום שלי) and **parent**
   (sees how the students on that path are doing, not their own practice). Someone who is a parent on any path gets
   a **Parent** tab beside **Home**: under each student's name, one card per activity they follow,
-  each with three numbers (readiness, effort and minutes a day) and the test date; tapping a card opens its full
+  each with three numbers (readiness, effort and minutes a day, averaged over finished days only) and the test date; tapping a card opens its full
   progress card. Effort (0–100) is the share of the plan's daily steps done on the plan days before today: a
   finished day counts in full, a missed one half for its practice (rounds answered out of those asked, or the test
   handed in) and half for its written question.
