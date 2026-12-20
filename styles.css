@@ -271,6 +271,45 @@ select { width: 100%; border: 1px solid var(--line); background: var(--card); co
 .tnotes { font-size: .88rem; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (prefers-color-scheme: dark) { .ttime { color: #7dd3fc; } }
 
+/* The trip's map (trip.js, tripmap.js): numbered pins in each day's colour (--c) */
+.tmap { padding: 14px 16px; }
+.tmap-days { display: flex; gap: 6px; overflow-x: auto; margin: 10px 0 8px; padding-bottom: 2px; scrollbar-width: none; }
+.tchip { flex: 0 0 auto; width: auto; min-height: 36px; padding: 6px 12px; border-radius: 999px; font-weight: 600; font-size: .88rem;
+         background: transparent; color: inherit; border: 1px solid var(--line); }
+.tchip[style]::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-inline-end: 6px; background: var(--c); }
+.tchip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.tmap-box { position: relative; z-index: 0; isolation: isolate; height: min(360px, 55vh); border-radius: 12px; overflow: hidden;
+            margin-top: 8px; background: var(--accent-soft); }
+.tmap-box.picking, .tmap-box.picking .leaflet-container { cursor: crosshair; }
+.tmap-off { margin: 0; padding: 40px 16px; text-align: center; color: var(--muted); }
+.tmap-status:empty { display: none; }
+.tmap-status { margin: 8px 0 0; color: var(--muted); font-size: .9rem; }
+.tmap-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; }
+.tmap-missing { margin: 0; color: var(--muted); font-size: .9rem; }
+.tmap-foot button { width: auto; }
+.tmap-pick { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; padding: 10px 12px;
+             border-radius: 12px; background: var(--accent-soft); font-weight: 600; }
+.tmap-pick button { width: auto; flex: 0 0 auto; }
+.tdot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-inline-end: 8px; background: var(--c); vertical-align: 1px; }
+.tpin { flex: 0 0 auto; align-self: center; width: 32px; min-height: 32px; height: 32px; padding: 0; border-radius: 50%;
+        background: var(--c); color: #fff; font-size: .85rem; font-weight: 800; border: 2px solid var(--card); box-shadow: 0 1px 4px rgba(0,0,0,.25); }
+.tpin:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.tpinrow { margin: 4px 0 12px; }
+.tpinwhere { margin: 2px 0 8px; font-size: .9rem; overflow-wrap: anywhere; }
+.tpinacts { display: flex; flex-wrap: wrap; gap: 8px; }
+.tpinacts button { width: auto; }
+.mpin-wrap { background: none; border: 0; }
+.mpin { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg);
+        background: var(--c); border: 2px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,.35); color: #fff; font: 800 13px/1 system-ui, sans-serif; }
+.mpin b { transform: rotate(45deg); }
+.mpop { font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: #1d2433; }
+.mpop-title { font-weight: 700; margin-bottom: 2px; }
+.mpop-when, .mpop-place { color: rgba(29,36,51,.7); font-size: .85rem; }
+.mpop-notes { margin-top: 4px; font-size: .85rem; white-space: pre-wrap; }
+.mpop-actions { display: flex; gap: 12px; align-items: center; margin-top: 8px; }
+.mpop-actions a { font-weight: 700; color: #3157d5; }
+button.linkish { width: auto; min-height: 0; padding: 0; background: none; color: #3157d5; font-weight: 700; }
+
 /* A tournament (tournament.js): a dark draw screen with round tabs and a card per match */
 .item .aicon.t-tournament { background: rgba(34,197,94,.16); }
 .tourn { --t-bg: #161b24; --t-card: #1f2632; --t-line: rgba(255,255,255,.08); --t-fg: #e8ecf3;
