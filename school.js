@@ -374,13 +374,23 @@ function studentGroup(member, data) {
 
 // paths: the learning paths this person is a parent on (from loadActivities). One that no
 // student is on yet has no student to show it under, so it gets its own card at the end.
-export function drawParentTab(supabase, kids, paths = []) {
+// onRefresh: reloads the tab with fresh data (member.js), for the Refresh button at the top.
+export function drawParentTab(supabase, kids, paths = [], onRefresh = null) {
   const body = el('div', { class: 'school' }, el('p', { class: 'muted center' }, 'Loading\u2026'));
+  const loadedAt = new Date().toISOString();
+  const refreshBar = () => (onRefresh
+    ? el('div', { class: 'p-refresh' },
+      el('span', { class: 'muted small' }, `Updated ${fmtTime(loadedAt)}`),
+      el('button', {
+        type: 'button', class: 'secondary small',
+        onclick: (e) => { e.currentTarget.disabled = true; e.currentTarget.textContent = 'Refreshing\u2026'; onRefresh(); },
+      }, '\u21BB Refresh'))
+    : '');
   const followed = new Set(kids.flatMap((k) => k.paths));
   const waiting = paths.filter((a) => !followed.has(a.id));
   Promise.all(kids.map(async (k) => ({ k, res: await supabase.rpc('school_dashboard', { p_user: k.member.user_id }) })))
     .then((all) => {
-      body.replaceChildren(...all.map(({ k, res }) => studentGroup(k.member, res.data || null)),
+      body.replaceChildren(refreshBar(), ...all.map(({ k, res }) => studentGroup(k.member, res.data || null)),
         waiting.length ? waitingGroup(waiting) : '',
         el('p', { class: 'muted small center' },
           'Tap a card for its details. Effort is the share of the plan done on the days so far; '
