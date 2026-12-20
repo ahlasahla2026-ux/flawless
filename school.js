@@ -308,6 +308,20 @@ function activityCard(s, since, today) {
     subjectCard(s));
 }
 
+// Learning paths you're a parent on that have no student yet: they show here, so they never go
+// missing. A student joins when an admin puts them on the path (approving them with it ticked).
+function waitingGroup(paths) {
+  return el('div', { class: 'pgroup' },
+    el('div', { class: 'pc-head' }, el('h2', {}, 'No student yet')),
+    el('section', { class: 'panel' },
+      el('p', { class: 'muted', style: 'margin-top:0' },
+        'Nobody is a student on these paths yet. Once a student is added, their progress shows here.'),
+      el('ul', { class: 'list' }, paths.map((a) => el('li', { class: 'item' },
+        el('div', { class: 'body' },
+          el('div', { class: 'title' }, `\uD83D\uDCDA ${a.name}`),
+          a.subject ? el('div', { class: 'sub' }, a.subject) : null))))));
+}
+
 // One student: their name, then a card for each of their activities, nearest test first.
 function studentGroup(member, data) {
   const name = firstName(member);
@@ -320,11 +334,16 @@ function studentGroup(member, data) {
         : subjects.map((s) => activityCard(s, data.tracking_since, data.today)));
 }
 
-export function drawParentTab(supabase, kids) {
+// paths: the learning paths this person is a parent on (from loadActivities). One that no
+// student is on yet has no student to show it under, so it gets its own card at the end.
+export function drawParentTab(supabase, kids, paths = []) {
   const body = el('div', { class: 'school' }, el('p', { class: 'muted center' }, 'Loading\u2026'));
+  const followed = new Set(kids.flatMap((k) => k.paths));
+  const waiting = paths.filter((a) => !followed.has(a.id));
   Promise.all(kids.map(async (k) => ({ k, res: await supabase.rpc('school_dashboard', { p_user: k.member.user_id }) })))
     .then((all) => {
       body.replaceChildren(...all.map(({ k, res }) => studentGroup(k.member, res.data || null)),
+        waiting.length ? waitingGroup(waiting) : '',
         el('p', { class: 'muted small center' },
           'Tap a card for its details. Effort is the share of the plan done on the days so far; '
           + 'minutes are a daily average, counted while a learning screen is open and in use.'));
