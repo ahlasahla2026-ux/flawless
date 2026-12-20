@@ -16,7 +16,7 @@
 //   the install too, so the app stays quick to install.
 // - It also shows phone notifications (score changes, reminders) sent by the edge
 //   functions notify-score and send-reminders, and opens the app when one is tapped.
-const CACHE = 'flawless-v7';
+const CACHE = 'flawless-v8';
 
 // The app shell, saved at install time so the app opens offline.
 const SHELL = [
@@ -32,6 +32,9 @@ const SHELL = [
   '/places.js',
   '/tripmap.js',
   '/mapstyle.js',
+  '/translator.js',
+  '/translator-core.js',
+  '/translator-worklet.js',
   '/vendor/leaflet/leaflet.js',
   '/vendor/leaflet/leaflet.css',
   '/learn.js',

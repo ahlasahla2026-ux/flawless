@@ -81,6 +81,8 @@ After signing in:
 - `app.js` does the sign-in with `supabase-js`, loaded from a CDN, then picks the screen:
   `admin.js` (the dashboard) or `member.js` (join request, waiting, or your activities).
   `ui.js` has small shared helpers.
+- `translator.js` is the trip's Live translator (see Live translator below); `translator-core.js` holds its
+  parts that run without a page (tested), `translator-worklet.js` takes the microphone's sound.
 - `places.js` finds a plan item's spot and orders the map's pins (tested with `node --test tests/*.test.mjs`);
   `tripmap.js` draws the map.
 - `activities.js` lists the activity types: each type's icon, its fields in the "new activity" form, its one-line
@@ -225,6 +227,9 @@ Then redeploy (Deployments > ... > Redeploy) so the function picks them up.
    For reminders: [`0022_reminders.sql`](supabase/migrations/0022_reminders.sql), then deploy the edge function
    `send-reminders` with JWT verification off (`supabase functions deploy send-reminders --no-verify-jwt`); the
    workflow `.github/workflows/reminders.yml` calls it (see Reminders below).
+   For the trip map: [`0023_trip_plan_places.sql`](supabase/migrations/0023_trip_plan_places.sql). For the Live
+   translator: [`0024_translator.sql`](supabase/migrations/0024_translator.sql) and the edge function `translator`
+   (see Live translator below).
 7. Optional check: **Table Editor** now lists `flawless_admins`, `members`, `activities`, `activity_members`,
    `trip_details`, `trip_plan` and `learning_path_details`, each marked as protected by RLS.
 
@@ -303,6 +308,92 @@ a few minutes late, so a reminder can arrive up to about 10 minutes after its ti
 already passed today starts tomorrow. GitHub pauses scheduled workflows in a public repo after 60 days with no
 commits: **Actions > Send reminders > Enable workflow** turns it back on. **Run workflow** there sends what's due
 right away.
+
+## Live translator
+
+On a trip, **🗣️ Live translator** opens a screen where one phone listens to a Japanese guide and everyone on the
+trip reads what the guide says, live, on their own phone, in Hebrew or English. Each phone picks its language,
+text size, whether to show the Japanese too, and full screen; the screen stays on while it's open. **▶ Try the
+demo** plays a made-up guide at the Hamaoka museum with no microphone and no paid service, and the family's
+phones see it too, so the whole flow can be tried before the trip.
+
+### How it works
+
+```
+host phone: microphone (echo cancel, noise suppression) -> translator-worklet.js -> 16 kHz PCM, 100 ms chunks
+  -> ElevenLabs Scribe v2 Realtime (WebSocket, single-use token from the `translator` edge function)
+  -> Japanese, word by word (partial) and per sentence (committed, after 0.7 s of silence)
+  -> `translator` edge function: one translation per sentence into Hebrew + English together
+     (Claude Haiku 5.5, with the trip, the plan item the host picked and the last 4 sentences as context)
+  -> Supabase Realtime broadcast on the private channel trip-tr:<trip id>
+  -> every family phone (only people who can open the trip: 0024_translator.sql)
+```
+
+- The guide's voice is processed once and each sentence is translated once, whatever the number of listeners;
+  listeners only receive text.
+- While the guide is still talking, an early translation (shown faded) is made at most every 1.5 s, because
+  Japanese often puts the point, and the "not", at the end. It's replaced when the sentence ends.
+- A phone that joins late gets the last 40 lines. If the host's connection to ElevenLabs drops, the page keeps up
+  to 10 s of sound and reconnects with a new token; Supabase Realtime reconnects the channel by itself.
+- Pause stops the microphone and the connection (nothing is billed while paused). End stops everything.
+- The host sees how long words and translations take (median and 95th percentile).
+- No sound is stored anywhere, and what the guide said isn't saved (saving a session is a later phase).
+- Providers are swappable: speech to text is the page's `connect()` (ElevenLabs today), translation is
+  `TRANSLATE_PROVIDER` in the edge function (Claude today).
+
+Why these providers (official docs, read December 2026):
+[ElevenLabs Scribe](https://elevenlabs.io/docs/overview/capabilities/speech-to-text) does Japanese live at its
+best accuracy level, but it doesn't translate; OpenAI's realtime translation model has no Hebrew output; Google's streaming speech to text needs a server holding a gRPC stream; Soniox translates
+Japanese to Hebrew live on its own and is the alternative if one provider is preferred.
+
+### Turning it on
+
+Nothing paid runs until these steps are done, and translation stays off until it's switched on separately.
+
+1. Run [`0024_translator.sql`](supabase/migrations/0024_translator.sql) in the SQL editor.
+2. Deploy the edge function: `supabase functions deploy translator`.
+3. In ElevenLabs, create an API key, limit it to Speech to Text and give it a credit limit (both are settings
+   of the key). In Supabase, **Edge Functions > Secrets**, add it as `ELEVENLABS_API_KEY`. The key stays on the server;
+   phones only ever get a single-use token that expires in 15 minutes.
+4. To turn translation on, add the secret `TRANSLATE_PROVIDER` with the value `claude`. It uses the
+   `ANTHROPIC_API_KEY` that's already there for checking written answers. Without it, the family sees the
+   Japanese only.
+5. Optional limits per trip per 24 hours: `TRANSLATOR_DAILY_MINUTES` (default 180 minutes of sound) and
+   `TRANSLATE_DAILY_CHARS` (default 100000 Japanese characters). `TRANSLATE_MODEL` picks another model.
+   Usage is logged in `public.translator_usage`, which only the admin can read.
+
+### What it costs (estimates, not measured)
+
+Prices: [ElevenLabs API](https://elevenlabs.io/pricing/api) Scribe v2 Realtime $0.22 an hour of sound;
+[Claude](https://platform.claude.com/docs/en/about-claude/pricing) Haiku 5.5 $0.10 / $0.50 per million input /
+output tokens; [Supabase Realtime](https://supabase.com/docs/guides/platform/manage-your-usage/realtime-messages)
+2 million messages a month on the free plan (each message counts once sent and once per phone that gets it).
+Assumed: a guide talks about 15,000 Japanese characters an hour in about 375 sentences, with an early translation
+for about half of them (about 560 translation calls of about 1,400 input and 120 output tokens).
+
+| | Speech to text | Translation | Realtime messages |
+| --- | --- | --- | --- |
+| 60-minute museum tour, 8 phones, Hebrew + English | $0.22 | about $0.10 to $0.20 | about 45,000 (free) |
+| 14 days, 2 hours a day (28 hours) | about $6 | about $3 to $6 | about 1.3 million (free) |
+
+On an ElevenLabs subscription the minutes come out of the plan's monthly allowance instead. Spoken translation
+(phase 2) isn't built yet: with ElevenLabs voices (Hebrew needs Eleven v3, $0.08 per 1,000 characters) it would
+add about $1 an hour per language, shared by everyone with the same voice; the phone's own voices would be free.
+
+### Tested, and not yet
+
+- Tested here: the audio, segment and timing helpers and the translation prompt (`node --test tests/*.test.mjs`);
+  the channel rules on a local Postgres (members of the trip can send and receive; others, people waiting for
+  approval and other topics can't); the whole screen in a headless browser with a fake microphone, a fake
+  ElevenLabs connection and a fake server (partials, early and final translations, a dropped connection,
+  pause, resume, end), and the demo between two screens.
+- Not yet: a real ElevenLabs or Claude call, real phones (Android Chrome, iPhone Safari), real Japanese speech,
+  noise, and the comparison with Google Translate.
+
+### Later phases
+
+Spoken translation with per-phone voice, speed and volume (phase 2); conversation mode and camera translation
+(phase 3); saved sessions with summaries, offline phrases and a usage dashboard (phase 4). Romaji isn't shown yet.
 
 The icons are drawn by `tools/icons.py` (needs Python with Pillow): `python3 tools/icons.py icons`.
 
