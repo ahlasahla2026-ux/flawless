@@ -2,11 +2,12 @@
 //
 // The page calls this with the signed-in person's token and { action, trip_id, ... }:
 //   status    -> what is switched on, and how many minutes are left today for this trip
-//   start     -> a single-use ElevenLabs token, so the host phone can stream the guide's
+//   start     -> a single-use ElevenLabs token, so the host phone can stream the speaker's
 //                voice straight to ElevenLabs Scribe; the ElevenLabs key never leaves here
-//   translate -> { text, partial, item_id?, recent[] } -> { he, en }: one translation per
+//   translate -> { text, lang, partial, item_id?, recent[] } -> { he, en }: one translation per
 //                segment, shared with every phone on the trip's channel
 //   usage     -> { seconds }: the host reports how much audio it streamed
+// The speaker can be anyone (a guide, a seller, someone on the street), in any of the languages in translate.ts.
 // Every action first checks that the person may open the trip (public.can_open_activity,
 // run as that person), and every paid call is counted in public.translator_usage against
 // a daily limit per trip.
@@ -17,12 +18,12 @@
 //   ANTHROPIC_API_KEY        used for translation only when TRANSLATE_PROVIDER is "claude"
 //   TRANSLATE_MODEL          optional, default claude-haiku-5-5
 //   TRANSLATOR_DAILY_MINUTES optional, default 180 (audio minutes per trip per 24 hours)
-//   TRANSLATE_DAILY_CHARS    optional, default 100000 (Japanese characters per trip per 24 hours)
+//   TRANSLATE_DAILY_CHARS    optional, default 100000 (characters translated per trip per 24 hours)
 // SUPABASE_URL, SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY are provided by Supabase.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import Anthropic from "npm:@anthropic-ai/sdk";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { buildRequest, cleanRecent, MAX_TEXT, readTranslation, TRANSLATE_PROMPT, TRANSLATE_SCHEMA, type Place } from "./translate.ts";
+import { buildRequest, cleanRecent, MAX_TEXT, readLanguage, readTranslation, TRANSLATE_PROMPT, TRANSLATE_SCHEMA, type Place } from "./translate.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -89,7 +90,7 @@ async function placeFor(tripId: string, itemId: unknown): Promise<Place> {
 }
 
 let anthropic: Anthropic | null = null;
-async function translate(text: string, partial: boolean, place: Place, recent: ReturnType<typeof cleanRecent>) {
+async function translate(text: string, lang: string, partial: boolean, place: Place, recent: ReturnType<typeof cleanRecent>) {
   anthropic ||= new Anthropic({ apiKey: env("ANTHROPIC_API_KEY"), timeout: 20_000, maxRetries: 1 });
   const response = await anthropic.messages.create({
     model: env("TRANSLATE_MODEL") || "claude-haiku-5-5",
@@ -98,7 +99,7 @@ async function translate(text: string, partial: boolean, place: Place, recent: R
     // Short sentences, and every second counts: no thinking, low effort.
     thinking: { type: "disabled" },
     output_config: { effort: "low", format: { type: "json_schema", schema: TRANSLATE_SCHEMA } },
-    messages: [{ role: "user", content: buildRequest(text, partial, place, recent) }],
+    messages: [{ role: "user", content: buildRequest(text, lang, partial, place, recent) }],
   // deno-lint-ignore no-explicit-any
   } as any);
   if (response.stop_reason === "refusal") throw new Error("refusal");
@@ -176,7 +177,7 @@ Deno.serve(async (req: Request) => {
         }
         const started = Date.now();
         const place = await placeFor(tripId, body.item_id);
-        const out = await translate(text, body.partial === true, place, cleanRecent(body.recent));
+        const out = await translate(text, readLanguage(body.lang), body.partial === true, place, cleanRecent(body.recent));
         await log(tripId, userId, "translate", text.length, `claude:${env("TRANSLATE_MODEL") || "claude-haiku-5-5"}`);
         return reply(200, { ...out, ms: Date.now() - started });
       }
