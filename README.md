@@ -229,7 +229,10 @@ Then redeploy (Deployments > ... > Redeploy) so the function picks them up.
    workflow `.github/workflows/reminders.yml` calls it (see Reminders below).
    For the trip map: [`0023_trip_plan_places.sql`](supabase/migrations/0023_trip_plan_places.sql). For the Live
    translator: [`0024_translator.sql`](supabase/migrations/0024_translator.sql) and the edge function `translator`
-   (see Live translator below).
+   (see Live translator below). For trip files and emailed confirmations:
+   [`0025_trip_files.sql`](supabase/migrations/0025_trip_files.sql) (it also makes the private Storage bucket
+   `trip-files`) and the edge function `trip-mail` with JWT verification off
+   (`supabase functions deploy trip-mail --no-verify-jwt`; see Trip files below).
 7. Optional check: **Table Editor** now lists `flawless_admins`, `members`, `activities`, `activity_members`,
    `trip_details`, `trip_plan` and `learning_path_details`, each marked as protected by RLS.
 
@@ -397,6 +400,48 @@ Spoken translation with per-phone voice, speed and volume (phase 2); conversatio
 
 The icons are drawn by `tools/icons.py` (needs Python with Pillow): `python3 tools/icons.py icons`.
 
+## Trip files: confirmations, tickets and QR codes
+
+Every plan item on a trip can hold files: a booking confirmation (PDF), a screenshot of a ticket or a QR code.
+Anyone on the trip taps an item to see its files and to add one (`trip-files.js`). A picture is shown as a
+**ticket** by default: 🎫 on the item opens it full screen, black on white, with the screen kept on and a swipe
+between tickets (one per person, each with a name). A PDF opens in the phone's own viewer. Files sit in the private
+Storage bucket `trip-files` under the trip's id; the bucket's rules let only the people on that trip (and the admin)
+read or add them, so there are no public links ([`0025_trip_files.sql`](supabase/migrations/0025_trip_files.sql)).
+Whoever added a file, or the admin, can delete it; anyone on the trip can move it to another item.
+
+**Offline:** each time someone opens the trip with a connection, its plan and every file are saved on that phone
+(Cache Storage `trip-offline`, kept apart from the app's own cache). With no connection the app opens to
+**Saved on this phone**, and the trip opens from there, read only, with its tickets and QR codes. Signing out
+removes what was saved. The map and the Live translator still need a connection.
+
+### Email confirmations to a trip
+
+The admin taps **📧 Email confirmations to this trip** on the trip, then **Turn it on**. That makes the trip's
+secret address (`…/functions/v1/trip-mail?key=…`; only its SHA-256 hash is kept, in `trip_inbox`) and shows it
+once, inside a ready-to-paste Gmail script:
+
+- **Gmail (free, recommended):** in the Gmail account that gets the confirmations, open script.google.com, make a
+  new project, paste the script, choose `setUp`, press **Run** and allow it to read and label Gmail. From then on,
+  forward a confirmation to that address with `+trip` before the @, or put the Gmail label `flawless` on it. Every
+  10 minutes the script posts new ones to the trip and labels them `flawless-sent`. Google's limits for a free
+  account (20,000 web calls a day, 90 minutes of triggers a day) are far above what a family trip needs.
+- **Postmark (other option):** a Postmark account gives an inbound address to forward to; set the trip's secret
+  address as its inbound webhook. Its free plan is 100 emails a month in total.
+- Cloudflare Email Routing (free) would need a domain of our own on Cloudflare, so it isn't used.
+
+The edge function `trip-mail` takes an email only from someone on the trip or the admin (or one the family labelled
+in their own Gmail), and reads it by rules, with no AI and nothing sent elsewhere (`supabase/functions/trip-mail/parse.ts`):
+the kind of booking (flight, hotel, train, cruise, car, ticket), the booking number after its label (English,
+Hebrew and Japanese labels), the dates in common English, Hebrew, Japanese and numeric formats, and flight
+numbers. It then scores each plan item by date, kind, flight number and the item's own words, and puts the email on
+the best one. A round trip goes on its first leg, with a note naming the others. When two items score too close,
+or none fits, the email waits at the top of the trip as **Not placed yet**, where anyone on the trip moves it with
+⋯. It keeps the email's text, its PDFs, and pictures that look like a QR code (square ones; logos are left out).
+
+An AI reader (for example Claude) would place more emails correctly, read the times and seats, and pull a QR code
+out of a PDF. It isn't switched on: it would use the paid Claude key.
+
 ## Who can do what (enforced in the database)
 
 | | Signed out | Signed in, not approved | Approved member | Admin |
@@ -412,6 +457,9 @@ The icons are drawn by `tools/icons.py` (needs Python with Pillow): `python3 too
 | Practise a path, see own progress | | | on their own paths | all paths |
 | Set a path's test date and lessons | | | | yes |
 | See a child's school dashboard (time, exercises, readiness) | | | | yes |
+| See a trip's files, add them, move them | | | on their own trips | all trips |
+| Delete a trip file | | | the ones they added | all |
+| Turn on a trip's email address | | | | yes |
 
 A declined request takes that person off all activities. They can ask again later.
 Removing someone deletes their membership and assignments but keeps their sign-in account, so if they sign in again they see **Join flawless** and can ask again.
