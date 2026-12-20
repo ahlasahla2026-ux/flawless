@@ -297,7 +297,30 @@ export function ago(iso, now = Date.now()) {
 }
 // When the student last practised on it: their latest answer, handed-in test or time on a
 // learning screen (school_dashboard's last_active).
-const lastPractice = (s) => (s.last_active ? `Last practice: ${ago(s.last_active)}` : 'Not practised yet');
+// When the student only opened the path and answered nothing yet, say that, so a screen opened for a
+// few seconds doesn't read as practice.
+const practised = (s) => (s.exercises?.all || 0) > 0 || (s.test?.handed_in || 0) > 0;
+const lastPractice = (s) => {
+  if (!s.last_active) return 'Not practised yet';
+  return practised(s) ? `Last practice: ${ago(s.last_active)}` : `Opened ${ago(s.last_active)} \u00b7 nothing answered yet`;
+};
+
+// Today so far, from what the dashboard already sends: today's plan step (questions answered of
+// those asked, or the test handed in; the written question) and today's minutes on a learning screen.
+function todaySoFar(s, today) {
+  const parts = [];
+  const step = s.test?.today;
+  if (step && step.kind === 'daily') parts.push(`${step.answers || 0} of ${step.need || 0} questions`);
+  else if (step) parts.push(step.test_done ? 'test handed in' : 'test not done');
+  if (step?.written_needed) {
+    parts.push(step.written?.state === 'checked'
+      ? `written question ${step.written.grade ?? ''}`.trim()
+      : step.written ? 'written question sent' : 'written question not done');
+  }
+  const secs = (s.days || []).find((d) => d.day === today)?.seconds || 0;
+  parts.push(secs > 0 && secs < 60 ? 'under 1 min' : `${Math.round(secs / 60)} min`);
+  return `Today: ${parts.join(' \u00b7 ')}`;
+}
 
 // One card per activity: its name and test date, then three numbers (readiness, effort, minutes a
 // day), then when they last practised. Tapping the card opens its full progress card (subjectCard).
@@ -318,6 +341,7 @@ function activityCard(s, since, today) {
         num(s.test ? String(s.test.readiness.number) : '\u2013', 'Readiness'),
         num(effort ? String(effort.score) : '\u2013', 'Effort'),
         num(mins === null ? '\u2013' : String(mins), 'Min a day')),
+      today ? el('div', { class: 'pc-today small' }, todaySoFar(s, today)) : null,
       el('div', { class: 'pc-last muted small', title: s.last_active ? fmtTime(s.last_active) : '' }, lastPractice(s))),
     subjectCard(s));
 }
