@@ -443,9 +443,20 @@ ul.mini li:first-child { border-top: 0; }
 .check-role > .check { flex: 1; min-width: 0; }
 .check-role select.role { width: auto; flex: 0 0 auto; padding: 6px 8px; min-height: 36px; border: 1px solid var(--line); background: var(--card); }
 
-/* The Parent tab (member.js, school.js): one group per student */
-.pgroup + .pgroup { margin-top: 26px; }
-.pgroup > .panel + .panel { margin-top: 10px; }
+/* The Parent tab (member.js, school.js): one short card per student, details one tap away */
+.pcard .pc-head { display: flex; align-items: center; gap: 12px; }
+.pcard .pc-head h2 { margin: 0; }
+.pcard .pc-big { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0 6px; }
+.pcard .pc-num { background: var(--accent-soft); border-radius: 14px; padding: 12px; text-align: center; min-width: 0; }
+.pcard .pc-val { font-size: 2rem; font-weight: 800; line-height: 1.1; }
+.pcard .pc-lbl { font-weight: 600; font-size: .9rem; overflow-wrap: anywhere; }
+.pcard .pc-sub { color: var(--muted); font-size: .8rem; }
+.pcard .pc-row { border-top: 1px solid var(--line); }
+.pcard .pc-row summary { list-style: none; cursor: pointer; padding: 10px 0; display: grid; gap: 2px; }
+.pcard .pc-row summary::-webkit-details-marker { display: none; }
+.pcard .pc-name { font-weight: 600; overflow-wrap: anywhere; }
+.pcard .pc-bits { color: var(--muted); font-size: .85rem; }
+.pcard .pc-row[open] > .subj { box-shadow: none; padding: 0 0 12px; }
 
 /* Reminders (reminders.js): the admin's section in a person's sheet, and "התזכורות שלי". */
 .rem h3 { margin-top: 22px; }

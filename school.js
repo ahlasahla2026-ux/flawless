@@ -242,28 +242,66 @@ export async function openParentView(view, supabase, a, onBack) {
         el('p', { class: 'empty' }, 'No student is on this path yet.')));
 }
 
-// The home screen's Parent tab (member.js): the progress cards of every student this person
-// follows as a parent, grouped by student, each over the paths they are a parent on.
+// The home screen's Parent tab (member.js): per student, a short card first: the average time a
+// day and the readiness for the nearest test, then one line per path. Tapping a path opens its
+// full progress card (subjectCard). Only the paths where this person is the parent appear.
+
+// The days to average over: the last 7, but none before time started being counted.
+function countedDays(subject, since) {
+  return (subject.days || []).filter((d) => !since || d.day >= since);
+}
+function avgSeconds(subjects, since) {
+  const days = new Map();
+  for (const s of subjects) for (const d of countedDays(s, since)) days.set(d.day, (days.get(d.day) || 0) + d.seconds);
+  return days.size ? [...days.values()].reduce((a, b) => a + b, 0) / days.size : 0;
+}
+const perDay = (sec) => (sec < 30 ? 'none yet' : `${fmtMinutes(sec)} a day`);
+const testWhen = (t) => (t.days_left === 0 ? 'test today' : t.days_left === 1 ? 'test tomorrow' : `test in ${t.days_left} days`);
+
+function studentCard(member, data) {
+  const name = firstName(member);
+  const subjects = data?.subjects || [];
+  const since = data?.tracking_since;
+  const next = subjects.filter((s) => s.test && s.test.days_left >= 0)
+    .sort((a, b) => a.test.days_left - b.test.days_left)[0];
+  const head = el('div', { class: 'pc-head' }, avatar(member), el('h2', {}, displayName(member)));
+  if (!data) return el('section', { class: 'panel pcard' }, head, el('p', { class: 'muted' }, 'This couldn\u2019t be loaded.'));
+  if (!subjects.length) return el('section', { class: 'panel pcard' }, head, el('p', { class: 'muted' }, `${name} isn\u2019t a student on your paths yet.`));
+
+  const big = el('div', { class: 'pc-big' },
+    next
+      ? el('div', { class: 'pc-num' },
+        el('div', { class: 'pc-val' }, String(next.test.readiness.number)),
+        el('div', { class: 'pc-lbl' }, `Ready for ${next.name.split(':')[0]}`),
+        el('div', { class: 'pc-sub' }, `${testWhen(next.test)} \u00b7 ${fmtDay(next.test.date)}`))
+      : el('div', { class: 'pc-num' }, el('div', { class: 'pc-val' }, '\u2013'), el('div', { class: 'pc-lbl' }, 'No test coming up')),
+    el('div', { class: 'pc-num' },
+      el('div', { class: 'pc-val' }, (() => { const m = Math.round(avgSeconds(subjects, since) / 60); return m < 1 ? '0' : String(m); })()),
+      el('div', { class: 'pc-lbl' }, 'Minutes a day'),
+      el('div', { class: 'pc-sub' }, (() => {
+        const n = new Set(subjects.flatMap((s) => countedDays(s, since).map((d) => d.day))).size;
+        return n >= 7 ? 'average, last 7 days' : n === 1 ? 'today so far' : `average, last ${n} days`;
+      })())));
+
+  const rows = subjects.map((s) => {
+    const bits = [
+      s.test ? `ready ${s.test.readiness.number}` : null,
+      s.test && s.test.days_left >= 0 ? testWhen(s.test) : null,
+      perDay(avgSeconds([s], since)),
+    ].filter(Boolean).join(' \u00b7 ');
+    return el('details', { class: 'pc-row' },
+      el('summary', {}, el('span', { class: 'pc-name' }, `\uD83D\uDCDA ${s.name}`), el('span', { class: 'pc-bits' }, bits)),
+      subjectCard(s));
+  });
+  return el('section', { class: 'panel pcard' }, head, big, el('div', { class: 'pc-rows' }, rows));
+}
+
 export function drawParentTab(supabase, kids) {
   const body = el('div', { class: 'school' }, el('p', { class: 'muted center' }, 'Loading\u2026'));
   Promise.all(kids.map(async (k) => ({ k, res: await supabase.rpc('school_dashboard', { p_user: k.member.user_id }) })))
     .then((all) => {
-      body.replaceChildren(...all.map(({ k, res }) => {
-        const name = firstName(k.member);
-        const subjects = res.data?.subjects || [];
-        return el('div', { class: 'pgroup' },
-          el('section', { class: 'panel school-hero' },
-            avatar(k.member),
-            el('div', {},
-              el('h2', {}, displayName(k.member)),
-              el('p', { class: 'muted small' }, res.data
-                ? `How ${name} is doing \u00b7 this week started ${fmtDay(res.data.week_start)}`
-                : 'This couldn\u2019t be loaded.'))),
-          res.data && !subjects.length
-            ? el('section', { class: 'panel' }, el('p', { class: 'empty' }, `${name} isn\u2019t a student on your paths yet.`))
-            : subjects.map(subjectCard));
-      }),
-      el('p', { class: 'muted small center' }, 'Time counts only while a learning screen is open and in use.'));
+      body.replaceChildren(...all.map(({ k, res }) => studentCard(k.member, res.data || null)),
+        el('p', { class: 'muted small center' }, 'Tap a subject for its details. Time counts only while a learning screen is open and in use.'));
     });
   return body;
 }
