@@ -28,7 +28,8 @@ async function ask(supabase, body) {
   throw Object.assign(new Error(info.message), { code: info.error });
 }
 
-// ctx: { supabase, trip, items, onOpenItem(item), onUpload(files) -> Promise<void> }
+// ctx: { supabase, trip, items, onOpenItem(item), onUpload(files) -> Promise<void>,
+//        onTodosAdded(), onShowTodos() }: the chat can add to the trip's to-do list.
 // Returns the bar (fixed at the bottom of the screen).
 export function askBar(ctx) {
   const { supabase, trip } = ctx;
@@ -68,9 +69,15 @@ export function askBar(ctx) {
     const chips = (t.item_ids || []).map(titleOf).filter(Boolean).map((i) => el('button', {
       type: 'button', class: 'tchip ask-item', onclick: () => ctx.onOpenItem(i),
     }, `${i.day ? `${i.day.slice(8)}/${i.day.slice(5, 7)} \u00b7 ` : ''}${i.title}`));
+    const added = (t.added || []).map((a) => el('button', {
+      type: 'button', class: 'tchip ask-todo', disabled: !ctx.onShowTodos,
+      onclick: () => ctx.onShowTodos?.(),
+    }, `\u2705 ${a.title}`));
     return el('div', { class: `ask-a${t.error ? ' ask-err' : ''}${t.wait ? ' ask-wait' : ''}`, dir: 'auto' },
       el('div', { class: 'ask-text' }, t.text),
-      chips.length ? el('div', { class: 'ask-items' }, ...chips) : null);
+      chips.length ? el('div', { class: 'ask-items' }, ...chips) : null,
+      added.length ? el('div', { class: 'ask-items' },
+        el('span', { class: 'ask-added' }, 'Added to the to-do list:'), ...added) : null);
   }
 
   function drawLog() {
@@ -102,8 +109,9 @@ export function askBar(ctx) {
         trip_id: trip.id, question, history,
         tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
       });
-      Object.assign(waiting, { text: out.answer, item_ids: out.item_ids || [], wait: false });
+      Object.assign(waiting, { text: out.answer, item_ids: out.item_ids || [], added: out.added || [], wait: false });
       if (typeof out.left === 'number') chat.left = out.left;
+      if (out.added?.length) ctx.onTodosAdded?.();
     } catch (err) {
       Object.assign(waiting, { text: err.message, wait: false, error: true });
       if (err.code === 'limit') chat.left = 0;

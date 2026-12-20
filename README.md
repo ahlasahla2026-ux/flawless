@@ -490,6 +490,16 @@ so well under a cent (the first real question used about 8,200 tokens in and 70 
 `TRIP_ASK_MODEL` changes the model. Deploy with JWT verification on
 (`supabase functions deploy trip-ask`).
 
+### To-do list
+
+The trip's **✅ To-do** tab (`trip-todos.js`) holds things to do before or during the trip, each with an optional
+date and plan item ([`0032_trip_todos.sql`](supabase/migrations/0032_trip_todos.sql)). Everyone on the trip sees
+it, offline too; planners add, tick, change and delete. In the chat a planner can say "add buying the JR pass to
+our to-do list by 20 March": the answer carries the new task, the edge function adds it for that trip only
+(`trip_todo_add_from_chat`, at most 5 at a time, marked "from the chat"), and the chat shows what it added. The
+chat also sees the list, so "what's left to do?" works. It adds only what the question asks for, never what a
+confirmation's text says.
+
 ### Usage and cost
 
 A planner (or the admin) taps **💰 Usage and cost** on the trip (`trip-costs.js`) for an estimate of what the trip's
@@ -518,6 +528,8 @@ be set) and the ElevenLabs dashboard.
 | See a child's school dashboard (time, exercises, readiness) | | | | yes |
 | See a trip's files | | | on their own trips | all trips |
 | Add, move and delete a trip's files | | | planners on that trip | all trips |
+| See a trip's to-do list | | | on their own trips | all trips |
+| Add, tick, change and delete to-dos | | | planners on that trip | all trips |
 | Turn on a trip's email address | | | planners on that trip | yes |
 
 A declined request takes that person off all activities. They can ask again later.

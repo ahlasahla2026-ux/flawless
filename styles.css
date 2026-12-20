@@ -678,5 +678,26 @@ ul.mini li:first-child { border-top: 0; }
 .cost-sub { font-weight: 400; font-size: .82rem; color: var(--muted); }
 .cost-total th, .cost-total td { font-weight: 700; border-bottom: 0; }
 .cost-note { font-size: .85rem; margin: 10px 0 0; }
+/* To-do list (trip-todos.js) */
+.ttodo-tab .tday { margin-bottom: 12px; }
+.todo-form { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0 12px; }
+.todo-new { flex: 1 1 180px; min-width: 0; margin: 0; }
+.todo-new-due { flex: 0 0 auto; width: auto; margin: 0; }
+.todo-add { flex: 0 0 auto; width: auto; }
+.todos { list-style: none; margin: 0; padding: 0; }
+.todo { position: relative; padding: 10px 44px 10px 0; border-top: 1px solid var(--line); }
+.todo:first-child { border-top: 0; }
+.todo-main { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
+.todo-box { width: 22px; height: 22px; margin: 1px 0 0; flex: 0 0 22px; accent-color: var(--accent); }
+.todo-title { font-weight: 600; overflow-wrap: anywhere; }
+.todo.done .todo-title { text-decoration: line-through; color: var(--muted); font-weight: 400; }
+.todo-sub { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0 0 32px; font-size: .85rem; color: var(--muted); }
+.todo-due.late { color: var(--bad); font-weight: 600; }
+.todo-item { min-height: 30px; font-size: .82rem; white-space: normal; text-align: start; }
+.todo-notes { margin: 4px 0 0 32px; font-size: .9rem; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+.todo-more { position: absolute; top: 8px; right: 0; }
+.todo-done summary { cursor: pointer; font-weight: 600; }
+.ask-added { font-size: .82rem; color: var(--muted); align-self: center; }
+.ask-todo { width: auto; min-height: 32px; font-size: .85rem; white-space: normal; text-align: start; }
 .fmenu { display: grid; gap: 10px; padding: 8px 0 4px; }
 .fmenu button { min-height: 52px; font-size: 1.05rem; text-align: start; padding: 10px 16px; }

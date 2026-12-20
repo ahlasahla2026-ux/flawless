@@ -189,9 +189,9 @@ export async function getBlob(supabase, f) {
   return data;
 }
 
-// Keep the trip (its plan and files) on this phone. Downloads only what isn't
+// Keep the trip (its plan, files and to-dos) on this phone. Downloads only what isn't
 // kept yet, and forgets files that were removed. Returns how many files are kept.
-export async function saveTripOffline(supabase, trip, items, files) {
+export async function saveTripOffline(supabase, trip, items, files, todos = null) {
   if (!hasCaches()) return 0;
   try {
     const c = await caches.open(OFFLINE_CACHE);
@@ -201,6 +201,7 @@ export async function saveTripOffline(supabase, trip, items, files) {
         destination: trip.destination || null, notes: trip.notes || null, languages: trip.languages || [] },
       items: items.map(({ id, day, at, title, place, notes }) => ({ id, day, at, title, place, notes })),
       files,
+      ...(Array.isArray(todos) ? { todos } : {}),
     };
     // Files that were removed since the last save leave this phone too.
     const prevRes = await c.match(tripKey(trip.id));
