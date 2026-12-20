@@ -4,30 +4,77 @@
 //
 // Maps come from OpenStreetMap: free, no key. Leaflet (the map library) is kept
 // in this repository (vendor/leaflet, BSD-2-Clause) and loaded only when a trip
-// is opened. Map tiles are never saved for offline use: OpenStreetMap's tile
-// policy doesn't allow it, so the map needs a connection; the list doesn't.
+// is opened.
+//
+// The base map is drawn with English labels where OpenStreetMap has an English
+// name, and the local name otherwise (Japanese in Japan): vector tiles from
+// VersaTiles (free, no key), drawn by MapLibre (vendor/maplibre) under Leaflet's
+// pins, with mapstyle.js turning the labels to English. When that can't run (no
+// WebGL, an old phone, the style didn't load), the map falls back to OpenStreetMap's
+// own picture tiles, whose labels are in the local language.
+//
+// Map tiles are never saved for offline use (the tile services' rules don't allow
+// it), so the map needs a connection; the list doesn't.
 import { el } from './ui.js';
 import { directionsLink } from './places.js';
+import { STYLE_URL, englishLabels } from './mapstyle.js';
 
 const TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-const ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors';
+const OSM = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors';
+const VERSATILES = '<a href="https://versatiles.org" target="_blank" rel="noopener">VersaTiles</a>';
+const VECTOR_WAIT_MS = 8000; // past this, show the picture tiles instead
 
-let loading = null;
-export function loadLeaflet() {
-  if (window.L) return Promise.resolve(window.L);
-  if (!loading) {
-    loading = new Promise((resolve, reject) => {
-      if (!document.querySelector('link[data-leaflet]')) {
-        document.head.append(el('link', { rel: 'stylesheet', href: '/vendor/leaflet/leaflet.css', 'data-leaflet': '' }));
-      }
-      const script = el('script', { src: '/vendor/leaflet/leaflet.js' });
-      script.addEventListener('load', () => (window.L ? resolve(window.L) : reject(new Error('no map library'))));
-      script.addEventListener('error', () => { loading = null; script.remove(); reject(new Error('The map couldn\u2019t load')); });
+// Adds a script once and resolves when it has run.
+const scripts = new Map();
+function loadScript(src) {
+  if (!scripts.has(src)) {
+    scripts.set(src, new Promise((resolve, reject) => {
+      const script = el('script', { src });
+      script.addEventListener('load', resolve);
+      script.addEventListener('error', () => { scripts.delete(src); script.remove(); reject(new Error('The map couldn\u2019t load')); });
       document.head.append(script);
-    });
+    }));
   }
-  return loading;
+  return scripts.get(src);
 }
+function loadCss(href) {
+  if (!document.querySelector(`link[href="${href}"]`)) document.head.append(el('link', { rel: 'stylesheet', href }));
+}
+
+export async function loadLeaflet() {
+  if (window.L) return window.L;
+  loadCss('/vendor/leaflet/leaflet.css');
+  await loadScript('/vendor/leaflet/leaflet.js');
+  if (!window.L) throw new Error('no map library');
+  return window.L;
+}
+
+function hasWebGL() {
+  try {
+    const canvas = document.createElement('canvas');
+    return !!(canvas.getContext('webgl2') || canvas.getContext('webgl'));
+  } catch {
+    return false;
+  }
+}
+
+// The English base map as a Leaflet layer, or null when it can't be drawn here.
+let englishStyle = null;
+async function englishBaseLayer(L) {
+  if (!hasWebGL()) return null;
+  loadCss('/vendor/maplibre/maplibre-gl.css');
+  await loadScript('/vendor/maplibre/maplibre-gl.js');
+  await loadScript('/vendor/maplibre/leaflet-maplibre-gl.js');
+  if (!window.maplibregl || !L.maplibreGL) return null;
+  if (!englishStyle) {
+    const res = await fetch(STYLE_URL);
+    if (!res.ok) return null;
+    englishStyle = englishLabels(await res.json());
+  }
+  return L.maplibreGL({ style: englishStyle, attributionControl: false, interactive: false });
+}
+
+const timeout = (ms) => new Promise((resolve) => setTimeout(() => resolve(null), ms));
 
 const hhmm = (t) => (t ? t.slice(0, 5) : '');
 
@@ -39,9 +86,21 @@ const hhmm = (t) => (t ? t.slice(0, 5) : '');
 //   remove()      take the map down
 export async function makeTripMap(box, { onMovePin } = {}) {
   const L = await loadLeaflet();
-  const map = L.map(box, { zoomControl: true, attributionControl: true });
-  L.tileLayer(TILES, { maxZoom: 19, attribution: ATTRIBUTION }).addTo(map);
+  const map = L.map(box, { zoomControl: true, attributionControl: true, maxZoom: 19 });
   map.setView([20, 0], 2);
+  // English labels when this phone can draw them; otherwise OpenStreetMap's picture tiles.
+  let base = null;
+  try {
+    base = await Promise.race([englishBaseLayer(L), timeout(VECTOR_WAIT_MS)]);
+  } catch {
+    base = null;
+  }
+  if (base) {
+    base.addTo(map);
+    map.attributionControl.addAttribution(`${VERSATILES} | ${OSM}`);
+  } else {
+    L.tileLayer(TILES, { maxZoom: 19, attribution: OSM }).addTo(map);
+  }
   const layer = L.layerGroup().addTo(map);
   const pins = new Map(); // item id -> marker
   let me = null;

@@ -1,4 +1,4 @@
-// Tests for places.js (the trip map's helpers). Run: node --test tests/
+// Tests for places.js (the trip map's helpers). Run: node --test tests/*.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseCoords, searchTerms, findPlace, mapStops, dayColor, IDEA_COLOR, directionsLink, hasSpot } from '../places.js';

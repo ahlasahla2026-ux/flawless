@@ -4,7 +4,10 @@ A family app for our activities. Everything in it is an **activity** with a type
 
 - a **trip** (🧳): where to, a countdown, a **map** of the plan, and a day-by-day plan with times and places.
   The map (`tripmap.js`, [Leaflet](https://leafletjs.com) with [OpenStreetMap](https://www.openstreetmap.org/copyright)
-  tiles, free and with no key) shows each plan item as a numbered pin in its day's colour, with a chip per day and a
+  data, free and with no key) has English labels where OpenStreetMap has an English name: its base map is drawn
+  from [VersaTiles](https://versatiles.org) vector tiles by [MapLibre](https://maplibre.org) (`vendor/maplibre`),
+  with `mapstyle.js` putting each label's English name first. A phone that can't draw it (no WebGL) gets
+  OpenStreetMap's own picture tiles, labelled in the local language. It shows each plan item as a numbered pin in its day's colour, with a chip per day and a
   dashed line through each day's stops; a pin opens the item and a directions link. Each item's spot is looked up
   once, when the admin saves its place, with OpenStreetMap's free [Nominatim](https://operations.osmfoundation.org/policies/nominatim/)
   search (one request a second at most, answers kept, no search-as-you-type), and kept on the item
@@ -78,7 +81,7 @@ After signing in:
 - `app.js` does the sign-in with `supabase-js`, loaded from a CDN, then picks the screen:
   `admin.js` (the dashboard) or `member.js` (join request, waiting, or your activities).
   `ui.js` has small shared helpers.
-- `places.js` finds a plan item's spot and orders the map's pins (tested with `node --test tests/places.test.mjs`);
+- `places.js` finds a plan item's spot and orders the map's pins (tested with `node --test tests/*.test.mjs`);
   `tripmap.js` draws the map.
 - `activities.js` lists the activity types: each type's icon, its fields in the "new activity" form, its one-line
   summary and the screen it opens. `trip.js` is the trip screen; `learn.js` is the learning path screen.
