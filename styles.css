@@ -494,7 +494,8 @@ ul.mini li:first-child { border-top: 0; }
 .pc-act .pc-when { font-size: .82rem; font-weight: 600; white-space: nowrap; padding: 2px 9px; border-radius: 999px; background: var(--accent-soft); }
 .pc-act .pc-when.soon { background: rgba(194,65,45,.12); color: var(--bad); }
 .pc-act .pc-big { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
-.pc-act .pc-last { margin-top: 8px; text-align: center; }
+.pc-act .pc-today { margin-top: 10px; text-align: center; font-weight: 600; }
+.pc-act .pc-last { margin-top: 4px; text-align: center; }
 .pc-act .pc-num { background: var(--accent-soft); border-radius: 12px; padding: 10px 6px; text-align: center; min-width: 0; }
 .pc-act .pc-val { font-size: 1.7rem; font-weight: 800; line-height: 1.1; }
 .pc-act .pc-lbl { font-size: .8rem; font-weight: 600; color: var(--muted); }
