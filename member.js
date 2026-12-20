@@ -90,7 +90,9 @@ export async function renderMemberHome(view, supabase, isCurrent = () => true, t
         type: 'button', role: 'tab', 'aria-selected': String(t === id),
         onclick: () => { draw(t); window.scrollTo({ top: 0 }); },
       }, label)));
-    view.replaceChildren(tabs, ...(id === 'parent' ? [drawParentTab(supabase, kids)] : home()));
+    view.replaceChildren(tabs, ...(id === 'parent'
+      ? [drawParentTab(supabase, kids, activities.filter((a) => a.type === 'learning_path' && a.my_role === 'parent'))]
+      : home()));
   };
   draw(tab === 'parent' ? 'parent' : 'home');
 }
