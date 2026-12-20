@@ -342,6 +342,37 @@ export async function openFile(supabase, f, { passes = [], title = '' } = {}) {
 }
 
 // ---------------------------------------------------------------------------
+// Adding: a menu like a chat's + button (Photos, Camera, Files)
+// ---------------------------------------------------------------------------
+
+// Three hidden pickers and a small menu to choose one. onPicked(files) gets what was
+// picked. Returns { inputs, open }: put inputs in the page, call open() from a tap.
+export function attachInputs(onPicked) {
+  const make = (props) => {
+    const input = el('input', { type: 'file', hidden: true, ...props });
+    input.addEventListener('change', () => {
+      const picked = [...(input.files || [])];
+      input.value = '';
+      if (picked.length) onPicked(picked);
+    });
+    return input;
+  };
+  const photos = make({ accept: 'image/*', multiple: true });
+  const camera = make({ accept: 'image/*', capture: 'environment' });
+  const docs = make({ accept: ACCEPT, multiple: true });
+  const inputs = el('span', { class: 'fpickers', hidden: true }, photos, camera, docs);
+  function open() {
+    const { body, close } = openSheet('Add', null, 'Cancel');
+    const pick = (input) => () => { close(); input.click(); };
+    body.append(el('div', { class: 'fmenu' },
+      el('button', { type: 'button', class: 'secondary', onclick: pick(photos) }, '\uD83D\uDDBC\uFE0F Photos'),
+      el('button', { type: 'button', class: 'secondary', onclick: pick(camera) }, '\uD83D\uDCF7 Camera'),
+      el('button', { type: 'button', class: 'secondary', onclick: pick(docs) }, '\uD83D\uDCC4 Files (PDF or pictures)')));
+  }
+  return { inputs, open };
+}
+
+// ---------------------------------------------------------------------------
 // The files list inside an item's sheet (or the "not placed yet" box)
 // ---------------------------------------------------------------------------
 
@@ -350,19 +381,17 @@ export function filesBlock(files, ctx) {
   const { supabase, trip, planId, items = [], me, isAdmin, offline, title, onChange } = ctx;
   const passes = files.filter(isPass);
   const list = el('ul', { class: 'flist' }, files.map((f) => fileRow(f)));
-  const input = el('input', { type: 'file', accept: ACCEPT, multiple: true, hidden: true });
-  const addButton = el('button', { type: 'button', class: 'secondary small', onclick: () => input.click() },
-    '\uD83D\uDCCE Add a file or QR');
-  input.addEventListener('change', async () => {
-    if (!input.files?.length) return;
+  const ADD = '+ Add photos, camera or files';
+  const addButton = el('button', { type: 'button', class: 'secondary small fadd' }, ADD);
+  const input = attachInputs(async (picked) => {
     addButton.disabled = true;
-    const n = await uploadFiles(supabase, trip.id, planId, input.files,
+    const n = await uploadFiles(supabase, trip.id, planId, picked,
       (k, total) => { addButton.textContent = `Uploading ${k} of ${total}\u2026`; });
     addButton.disabled = false;
-    addButton.textContent = '\uD83D\uDCCE Add a file or QR';
-    input.value = '';
+    addButton.textContent = ADD;
     if (n) { toast(n === 1 ? 'Added' : `${n} files added`); onChange?.(); }
   });
+  addButton.addEventListener('click', () => input.open());
 
   function fileRow(f) {
     const mail = f.trip_mail;
@@ -431,5 +460,5 @@ export function filesBlock(files, ctx) {
       type: 'button', class: 'fshow', onclick: () => showPasses(supabase, passes, 0, title),
     }, `\uD83C\uDFAB Show ${passes.length === 1 ? 'the ticket' : `${passes.length} tickets`} full screen`) : null,
     files.length ? list : el('p', { class: 'tempty' }, offline ? 'No files.' : 'No files yet.'),
-    offline ? null : el('div', { class: 'factions' }, addButton, input));
+    offline ? null : el('div', { class: 'factions' }, addButton, input.inputs));
 }

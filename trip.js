@@ -14,7 +14,7 @@ import { findPlace, mapStops, dayColor, hasSpot } from './places.js';
 import { makeTripMap } from './tripmap.js';
 import { openTranslator } from './translator.js';
 import { LANGUAGES, languageName } from './translator-core.js';
-import { loadTripFiles, filesBlock, showPasses, isPass, saveTripOffline, rereadMails } from './trip-files.js';
+import { loadTripFiles, filesBlock, showPasses, isPass, saveTripOffline, rereadMails, attachInputs, uploadFiles } from './trip-files.js';
 import { openTripEmail } from './trip-email.js';
 
 const MAX_DAYS = 60; // a longer trip shows only the days that have something planned
@@ -209,6 +209,9 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
       : null;
 
     mapSection = hasPlaces ? mapPanel(seq, days, stops, missing) : null;
+    // The + button: photos, camera or files for the trip, put under "Not placed yet"
+    // to be placed on an item later (each item's own sheet adds straight to it).
+    const adder = filesOk && !offline ? tripAdder() : null;
     view.replaceChildren(el('div', { class: 'trip' },
       backButton(),
       hero(),
@@ -217,7 +220,8 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
       days.length || ideasPanel ? null
         : el('p', { class: 'empty' }, 'Nothing planned yet.'),
       ...dayPanels,
-      ideasPanel));
+      ideasPanel,
+      adder));
     window.scrollTo(0, keepScroll ? scrollY : 0);
     if (!offline && filesOk) keepOffline(items);
   }
@@ -232,6 +236,24 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
         ? `\u2713 Plan and ${files.length === 1 ? '1 file' : `${files.length} files`} saved on this phone for offline use`
         : '\u2713 Plan saved on this phone for offline use';
     }
+  }
+
+  function tripAdder() {
+    const fab = el('button', { type: 'button', class: 'tfab', 'aria-label': 'Add photos, camera or files to the trip' }, '+');
+    const picker = attachInputs(async (picked) => {
+      fab.disabled = true;
+      fab.textContent = '\u2026';
+      const n = await uploadFiles(supabase, trip.id, null, picked);
+      fab.disabled = false;
+      fab.textContent = '+';
+      if (n) {
+        toast(`${n === 1 ? 'Added' : `${n} files added`} under \u201cNot placed yet\u201d. Tap \u22EF to put ${n === 1 ? 'it' : 'them'} on an item.`);
+        lastSave = 0;
+        draw({ keepScroll: true });
+      }
+    });
+    fab.addEventListener('click', () => picker.open());
+    return el('div', {}, fab, picker.inputs);
   }
 
   function fileCtx(planId, title, items) {

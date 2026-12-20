@@ -417,7 +417,10 @@ The icons are drawn by `tools/icons.py` (needs Python with Pillow): `python3 too
 ## Trip files: confirmations, tickets and QR codes
 
 Every plan item on a trip can hold files: a booking confirmation (PDF), a screenshot of a ticket or a QR code.
-Anyone on the trip taps an item to see its files and to add one (`trip-files.js`). An item with files shows it in the list (🎫 for tickets, 📎 and a count for other files,
+Anyone on the trip taps an item to see its files and to add one (`trip-files.js`), with **+ Add photos, camera or
+files**: a small menu like a chat's + button (Photos from the gallery, the Camera, or Files). The round **+** at the
+bottom of the trip does the same for the whole trip: what it adds waits under **Not placed yet**, to be put on an
+item with ⋯. An item with files shows it in the list (🎫 for tickets, 📎 and a count for other files,
 each opening them) and on the map (a small 🎫 or 📎 on its pin, and a button in its pin's bubble). A picture is shown as a
 **ticket** by default: 🎫 on the item opens it full screen, black on white, with the screen kept on and a swipe
 between tickets (one per person, each with a name). A PDF opens in the phone's own viewer. Files sit in the private
