@@ -422,7 +422,9 @@ Anyone on the trip taps an item to see its files and to add one (`trip-files.js`
 between tickets (one per person, each with a name). A PDF opens in the phone's own viewer. Files sit in the private
 Storage bucket `trip-files` under the trip's id; the bucket's rules let only the people on that trip (and the admin)
 read or add them, so there are no public links ([`0025_trip_files.sql`](supabase/migrations/0025_trip_files.sql)).
-Whoever added a file, or the admin, can delete it; anyone on the trip can move it to another item.
+Whoever added a file, or the admin, can delete it; anyone on the trip can move it to another item, and can delete
+a file that came by email (with ⋯ on the file, one file or the whole email;
+[`0028_trip_files_delete_emailed.sql`](supabase/migrations/0028_trip_files_delete_emailed.sql)).
 
 **Offline:** each time someone opens the trip with a connection, its plan and every file are saved on that phone
 (Cache Storage `trip-offline`, kept apart from the app's own cache). With no connection the app opens to
@@ -476,7 +478,7 @@ out of a PDF. It isn't switched on: it would use the paid Claude key.
 | Set a path's test date and lessons | | | | yes |
 | See a child's school dashboard (time, exercises, readiness) | | | | yes |
 | See a trip's files, add them, move them | | | on their own trips | all trips |
-| Delete a trip file | | | the ones they added | all |
+| Delete a trip file | | | the ones they added, and emailed ones | all |
 | Turn on a trip's email address | | | | yes |
 
 A declined request takes that person off all activities. They can ask again later.
