@@ -66,10 +66,27 @@ test('messages: the trip first (cached), the question last', () => {
 
 test('answer: only this trip\'s item ids', () => {
   const out = readAnswer({ answer: ' 15:00 ', item_ids: ['p1', 'other-trip', 'p1', 5] }, new Set(['p1', 'p2']));
-  assert.deepEqual(out, { answer: '15:00', item_ids: ['p1'] });
+  assert.deepEqual(out, { answer: '15:00', item_ids: ['p1'], add_todos: [] });
   assert.throws(() => readAnswer({ answer: '' }, new Set()));
   assert.throws(() => readAnswer(null, new Set()));
-  assert.deepEqual(ASK_SCHEMA.required, ['answer', 'item_ids']);
+  assert.deepEqual(ASK_SCHEMA.required, ['answer', 'item_ids', 'add_todos']);
+});
+
+test('answer: to-dos to add are cleaned and capped', () => {
+  const out = readAnswer({ answer: 'Added.', item_ids: [], add_todos: [
+    { title: ' Buy JR pass ', due_on: '2027-03-20', item_id: 'p1' },
+    { title: 'Pack', due_on: 'soon', item_id: 'other-trip' },
+    { title: '', due_on: '', item_id: '' },
+    ...Array.from({ length: 6 }, (_, k) => ({ title: `t${k}`, due_on: '', item_id: '' })),
+  ] }, new Set(['p1']));
+  assert.equal(out.add_todos.length, 5);
+  assert.deepEqual(out.add_todos[0], { title: 'Buy JR pass', due_on: '2027-03-20', plan_id: 'p1' });
+  assert.deepEqual(out.add_todos[1], { title: 'Pack', due_on: '', plan_id: '' });
+});
+
+test('context: the to-do list goes along', () => {
+  const c = JSON.parse(buildContext({ ...ctx, todos: [{ title: 'Buy SIM', due_on: '2027-04-01', plan_id: 'p1', done: false }] }, '2027-03-01'));
+  assert.deepEqual(c.todos, [{ title: 'Buy SIM', due_on: '2027-04-01', item_id: 'p1', done: false }]);
 });
 
 test('today in the person\'s time zone', () => {

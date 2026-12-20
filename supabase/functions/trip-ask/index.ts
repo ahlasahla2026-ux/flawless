@@ -1,14 +1,16 @@
 // flawless: "Ask about the trip" (server side).
 //
 // The trip screen calls this with the signed-in person's token and
-//   { trip_id, question, history: [{role, text}], tz }  ->  { answer, item_ids, left }
+//   { trip_id, question, history: [{role, text}], tz }  ->  { answer, item_ids, added, left }
 // or { trip_id, action: "status" }                      ->  { on, left }
 //
 // Only a planner on the trip (or the admin) may ask: public.can_plan_trip, run as that
 // person (0029). The function then reads that one trip, and nothing from any other trip,
 // through the service-role-only functions of 0030: its dates, plan, and the text of its
 // confirmations (emailed .txt files and PDFs; a PDF is read once and its text kept in
-// public.trip_file_text). That goes to Claude with the question. Pictures are named, not read.
+// public.trip_file_text), and its to-do list. That goes to Claude with the question. Pictures are
+// named, not read. When the question asks to add something to the to-do list, the answer carries
+// the new tasks and they're added for this trip (trip_todo_add_from_chat, 0032): `added`.
 //
 // Each trip has a daily number of questions (public.trip_ask_usage): a question that
 // failed doesn't count. The question and the answer aren't kept.
@@ -145,11 +147,16 @@ Deno.serve(async (req: Request) => {
     outTokens = u.output_tokens || 0;
     if (response.stop_reason === "refusal") throw new Error("refusal");
     const block = response.content.find((b: { type: string }) => b.type === "text") as { text: string } | undefined;
-    const out = readAnswer(JSON.parse(block?.text ?? ""), new Set(((ctx as Context).plan || []).map((p) => p.id)));
+    const { add_todos, ...out } = readAnswer(JSON.parse(block?.text ?? ""), new Set(((ctx as Context).plan || []).map((p) => p.id)));
+    let added: unknown[] = [];
+    if (add_todos.length) {
+      const { data } = await service.rpc("trip_todo_add_from_chat", { p_trip: tripId, p_user: who.user.id, p_todos: add_todos });
+      added = Array.isArray(data) ? data : [];
+    }
     const { data: used } = await service.rpc("trip_ask_done", {
       p_id: claim, p_in: inTokens, p_out: outTokens, p_model: model(), p_ok: true,
     });
-    return reply(200, { ...out, left: Math.max(0, limit - (Number(used) || 0)) });
+    return reply(200, { ...out, added, left: Math.max(0, limit - (Number(used) || 0)) });
   } catch (error) {
     await service.rpc("trip_ask_done", { p_id: claim, p_in: inTokens, p_out: outTokens, p_model: model(), p_ok: false });
     if (error instanceof Anthropic.AuthenticationError) return fail(503, "ask_off", "The key for asking was refused.");

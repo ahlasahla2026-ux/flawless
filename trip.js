@@ -18,6 +18,7 @@ import { LANGUAGES, languageName } from './translator-core.js';
 import { loadTripFiles, filesBlock, showPasses, isPass, saveTripOffline, rereadMails, uploadFiles, fileSummary, fileIcon, openFile } from './trip-files.js';
 import { askBar } from './trip-ask.js';
 import { openCosts } from './trip-costs.js';
+import { loadTodos, todoTab, openCount } from './trip-todos.js';
 import { openTripEmail } from './trip-email.js';
 
 const MAX_DAYS = 60; // a longer trip shows only the days that have something planned
@@ -86,7 +87,9 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
   let dayFilter;           // the day the map shows ("YYYY-MM-DD"), 'ideas', or null for all; undefined: not chosen yet
   let refreshMap = () => {}; // redraws the day chips and the pins after dayFilter changes
   let planItems = [];        // the plan as last drawn, for the translator's "where" list
-  let tab = 'plan';          // 'plan' or 'files' (every file, by date)
+  let tab = 'plan';          // 'plan', 'files' (every file, by date) or 'todo' (the to-do list)
+  let todos = [];            // the trip's to-dos (trip_todos); todosOk is false before 0032 ran
+  let todosOk = false;
 
   async function loadPlan() {
     const ask = (cols) => supabase.from('trip_plan').select(cols).eq('activity_id', trip.id)
@@ -122,17 +125,22 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
       hasPlaces = false;
       files = offline.files || [];
       filesOk = true;
+      todos = offline.todos || [];
+      todosOk = Array.isArray(offline.todos);
       return offline.items || [];
     }
-    const [act, details, plan, tf, session] = await Promise.all([
+    const [act, details, plan, tf, session, td] = await Promise.all([
       run(supabase.from('activities').select('id, type, name, starts_on, ends_on').eq('id', trip.id).maybeSingle()),
       loadDetails(),
       loadPlan(),
       loadTripFiles(supabase, trip.id),
       supabase.auth.getSession(),
+      loadTodos(supabase, trip.id),
     ]);
     files = tf.files;
     filesOk = tf.ok;
+    todos = td.todos;
+    todosOk = td.ok;
     me = session?.data?.session?.user?.id || null;
     if (!act || act === true) return null;
     trip = { ...trip, ...act, ...(details && details !== true ? details : {}) };
@@ -215,12 +223,17 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
       : null;
 
     const showFiles = filesOk && tab === 'files';
-    mapSection = hasPlaces && !showFiles ? mapPanel(seq, days, stops, missing) : null;
+    const showTodos = todosOk && tab === 'todo';
+    const openItem = (i) => (filesOk ? itemView(days, i) : itemSheet(days, i));
+    mapSection = hasPlaces && !showFiles && !showTodos ? mapPanel(seq, days, stops, missing) : null;
     // A planner's chat box at the bottom: ask about the trip, and + to add photos,
     // camera shots or files (under "Not placed yet"; an item's own sheet adds straight to it).
     const bar = canPlan ? askBar({
       supabase, trip, items,
-      onOpenItem: (i) => (filesOk ? itemView(days, i) : itemSheet(days, i)),
+      onOpenItem: openItem,
+      // The chat added to the to-do list: show it on the next look, and let its chips open it.
+      onTodosAdded: () => draw({ keepScroll: true }),
+      onShowTodos: todosOk ? () => { tab = 'todo'; draw(); } : null,
       onUpload: async (picked) => {
         if (!filesOk) { toast('Files aren\u2019t switched on for trips yet', true); return; }
         const n = await uploadFiles(supabase, trip.id, null, picked);
@@ -234,8 +247,11 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
     view.replaceChildren(el('div', { class: 'trip' + (bar ? ' with-ask' : '') },
       backButton(),
       hero(),
-      filesOk ? tabs() : null,
-      ...(showFiles ? [filesTab(items, days)] : [
+      filesOk || todosOk ? tabs() : null,
+      ...(showFiles ? [filesTab(items, days)] : showTodos ? [todoTab({
+        supabase, trip, todos, items, canEdit: canPlan, today,
+        onChange: () => draw({ keepScroll: true }), onOpenItem: openItem,
+      })] : [
         loosePanel,
         mapSection,
         days.length || ideasPanel ? null
@@ -251,7 +267,7 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
   async function keepOffline(items) {
     if (Date.now() - lastSave < 60000) return;
     lastSave = Date.now();
-    const n = await saveTripOffline(supabase, trip, items, files);
+    const n = await saveTripOffline(supabase, trip, items, files, todosOk ? todos : null);
     if (savedNote && n === files.length) {
       savedNote.textContent = files.length
         ? `\u2713 Plan and ${files.length === 1 ? '1 file' : `${files.length} files`} saved on this phone for offline use`
@@ -259,7 +275,7 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
     }
   }
 
-  // Plan | Files
+  // Plan | Files | To-do
   function tabs() {
     const tabBtn = (id, label) => el('button', {
       type: 'button', role: 'tab', class: 'ttab', 'aria-selected': String(tab === id),
@@ -267,7 +283,8 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
     }, label);
     return el('nav', { class: 'ttabs', role: 'tablist' },
       tabBtn('plan', '\uD83D\uDDD3\uFE0F Plan'),
-      tabBtn('files', `\uD83D\uDCCE Files${files.length ? ` (${files.length})` : ''}`));
+      filesOk ? tabBtn('files', `\uD83D\uDCCE Files${files.length ? ` (${files.length})` : ''}`) : null,
+      todosOk ? tabBtn('todo', `\u2705 To-do${openCount(todos) ? ` (${openCount(todos)})` : ''}`) : null);
   }
 
   // Every file of the trip, by the day it's for, with what it is: booking PDFs,
