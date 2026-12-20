@@ -176,10 +176,12 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false } = {})
         style: color ? `--c:${color}` : null,
         onclick: () => { dayFilter = value; drawChips(); showStops(); },
       }, text);
-      chips.replaceChildren(
+      // replaceChildren is the browser's own: unlike el(), it writes a null as the text "null".
+      chips.replaceChildren(...[
         chip(null, 'All days'),
         ...chipDays.map((d) => chip(d, dayLabel(d), dayColor(days.indexOf(d)))),
-        stops.some((s) => !s.day) ? chip('ideas', 'Ideas', dayColor(-1)) : null);
+        stops.some((s) => !s.day) ? chip('ideas', 'Ideas', dayColor(-1)) : null,
+      ].filter(Boolean));
     };
     const showStops = () => {
       const list = shown();
