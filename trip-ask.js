@@ -76,10 +76,11 @@ export function askBar(ctx) {
   function drawLog() {
     const show = chat.open && chat.turns.length > 0;
     panel.hidden = !show;
-    log.replaceChildren(...chat.turns.map(bubble),
-      chat.left !== null && chat.left <= 5 && chat.turns.length
-        ? el('p', { class: 'ask-left muted' }, chat.left === 0 ? 'No questions left today for this trip.'
-          : `${chat.left} ${chat.left === 1 ? 'question' : 'questions'} left today for this trip.`) : null);
+    const fewLeft = chat.left !== null && chat.left <= 5 && chat.turns.length > 0;
+    log.replaceChildren(...chat.turns.map(bubble), ...(fewLeft
+      ? [el('p', { class: 'ask-left muted' }, chat.left === 0 ? 'No questions left today for this trip.'
+        : `${chat.left} ${chat.left === 1 ? 'question' : 'questions'} left today for this trip.`)]
+      : []));
     if (show) log.scrollTop = log.scrollHeight;
   }
 
