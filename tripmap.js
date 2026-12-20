@@ -81,7 +81,7 @@ const hhmm = (t) => (t ? t.slice(0, 5) : '');
 // box: an empty element for the map. Returns a controller:
 //   show(stops)   draw these stops (from places.mapStops) and fit them in view
 //   focus(id)     centre on one item's pin and open it
-//   pick(onPick)  admins: the next tap on the map is a spot, onPick({ lat, lng }); returns cancel()
+//   pick(onPick)  planners: the next tap on the map is a spot, onPick({ lat, lng }); returns cancel()
 //   locate()      show where this phone is (asks for permission on first use)
 //   remove()      take the map down
 // filesOf(id) -> { count, passes } for a plan item's files (trip-files.js); onOpenFiles(item)
