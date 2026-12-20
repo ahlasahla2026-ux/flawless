@@ -3,6 +3,30 @@
 
 export const $ = (id) => document.getElementById(id);
 
+// The browser's own append, prepend, replaceChildren, before, after and replaceWith write
+// null, undefined and false as the words "null", "undefined" and "false". Screens here build
+// with `something ? node : null`, and that has printed "null" on screen more than once. So,
+// once for the whole app, those methods skip null, undefined and false, and spread arrays,
+// the same way el() below does. Numbers and empty strings still go in.
+export function skipEmptyChildren(win = globalThis) {
+  const keep = (x) => x !== null && x !== undefined && x !== false;
+  const clean = (nodes) => nodes.flat(Infinity).filter(keep);
+  for (const type of ['Element', 'DocumentFragment', 'Document', 'CharacterData', 'DocumentType']) {
+    const proto = win[type]?.prototype;
+    if (!proto || Object.prototype.hasOwnProperty.call(proto, '__skipsEmpty')) continue;
+    for (const name of ['append', 'prepend', 'replaceChildren', 'before', 'after', 'replaceWith']) {
+      if (!Object.prototype.hasOwnProperty.call(proto, name)) continue;
+      const native = proto[name];
+      Object.defineProperty(proto, name, {
+        configurable: true, writable: true,
+        value(...nodes) { return native.apply(this, clean(nodes)); },
+      });
+    }
+    Object.defineProperty(proto, '__skipsEmpty', { value: true });
+  }
+}
+skipEmptyChildren();
+
 // el('div', { class: 'x', onclick: fn }, 'text', childNode, ...)
 export function el(tag, props = {}, ...children) {
   const node = document.createElement(tag);
