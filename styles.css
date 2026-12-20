@@ -727,3 +727,35 @@ ul.mini li:first-child { border-top: 0; }
 .mperson { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--c);
            border: 3px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,.4); color: #fff; font: 800 12px/1 system-ui, sans-serif; box-sizing: border-box; }
 .mperson.me { outline: 3px solid rgba(37,99,235,.35); }
+/* Phrasebook (phrasebook.js) */
+.trip-hero .thero-phrases { margin-top: 10px; background: rgba(255,255,255,.14); color: #fff; border-color: rgba(255,255,255,.6); }
+.pbook .ptop { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; }
+.pbook .psearch { flex: 1; min-width: 0; }
+.pbook .pslow { flex: none; }
+.pbook .pslow[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
+.pchips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin-bottom: 8px; padding-bottom: 2px; }
+.pchip { flex: none; width: auto; min-height: 36px; padding: 6px 12px; border-radius: 999px; background: var(--card); color: inherit;
+         border: 1px solid var(--line); font-weight: 600; white-space: nowrap; }
+.pchip[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
+.pvoice:empty { display: none; }
+.pvoice { font-size: .88rem; color: var(--muted); margin: 4px 0 8px; }
+.pgroup h3 { margin: 14px 0 6px; font-size: 1rem; }
+.pgroup-en { color: var(--muted); font-weight: 500; }
+.pgroup-note { margin: 0 0 6px; font-weight: 700; }
+.pcards { list-style: none; margin: 0; padding: 0; }
+.pcard { display: flex; gap: 10px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+.ptexts { flex: 1; min-width: 0; }
+.ptext-ja { font-size: 1.25rem; font-weight: 700; line-height: 1.35; }
+.ptext-say { color: var(--accent); font-style: italic; }
+.ptext-he { font-weight: 600; }
+.ptext-en, .ptext-note { color: var(--muted); font-size: .85rem; }
+.pacts { display: flex; flex-direction: column; gap: 6px; flex: none; }
+.pacts button { width: 44px; min-height: 40px; padding: 0; font-size: 1.1rem; }
+.pplay.playing, .pbig-acts .playing { opacity: .6; }
+.pbig { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 14px;
+        padding: 24px; background: var(--bg); color: var(--fg); text-align: center; }
+.pbig-text { font-size: clamp(2rem, 10vw, 4rem); font-weight: 800; line-height: 1.25; overflow-wrap: anywhere; }
+.pbig-say { font-size: 1.2rem; color: var(--accent); font-style: italic; }
+.pbig-he { font-size: 1.2rem; }
+.pbig-acts { display: flex; gap: 10px; }
+.pbig-acts button { width: auto; min-width: 110px; }

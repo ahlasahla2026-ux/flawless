@@ -1,6 +1,6 @@
 // A trip: where to, the countdown, a map of the plan, and a day-by-day plan
 // (tables trip_details and trip_plan, supabase/migrations/0009 and 0023), and
-// the Live translator (translator.js), and each item's files: confirmations,
+// the Live translator (translator.js), a phrasebook (phrasebook.js), and each item's files: confirmations,
 // tickets and QR codes (trip-files.js, 0025), kept on the phone for offline use.
 // Everyone on the trip sees it. A planner on the trip (and the admin) changes it
 // and asks about it (trip-ask.js); a traveller only looks (0029). The database
@@ -22,6 +22,7 @@ import { openCosts } from './trip-costs.js';
 import { loadTodos, todoTab, openCount } from './trip-todos.js';
 import { openTripEmail } from './trip-email.js';
 import { peopleTab, resumeSharing, isSharing } from './trip-people.js';
+import { phrasebooksFor, openPhrasebook } from './phrasebook.js';
 
 const MAX_DAYS = 60; // a longer trip shows only the days that have something planned
 const dayFmt = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
@@ -513,6 +514,11 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
           openTranslator(view, supabase, trip, { items: planItems, onBack: () => draw() });
         },
       }, '\uD83D\uDDE3\uFE0F Live translator'),
+      // A phrasebook for each of the trip's languages that has one: fixed phrases, the phone's
+      // own voice, offline too (phrasebook.js).
+      ...phrasebooksFor(trip.languages).map((book) => el('button', {
+        type: 'button', class: 'secondary thero-phrases', onclick: () => openPhrasebook(book),
+      }, `\uD83D\uDCAC ${book.name} phrases`)),
       canPlan && filesOk ? el('button', {
         type: 'button', class: 'secondary small thero-mail',
         onclick: () => openTripEmail(supabase, trip),

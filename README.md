@@ -500,6 +500,16 @@ our to-do list by 20 March": the answer carries the new task, the edge function 
 chat also sees the list, so "what's left to do?" works. It adds only what the question asks for, never what a
 confirmation's text says.
 
+### Phrasebook
+
+A trip whose languages include Japanese has a **💬 Japanese phrases** button (`phrasebook.js`, phrases in
+`phrases-ja.js`): about 80 useful phrases by situation (basics, restaurant, getting around, hotel, shopping, out
+and about, emergency with Japan's 110 and 119), each in Japanese, romaji, Hebrew and English. ▶ reads it with the
+phone's own Japanese voice (🐢 Slow reads it slower), ⤢ shows it big to hand the phone to someone, and the search
+finds a phrase in any of the four. The phrases are written once in the repository, so opening it uses no AI, no
+tokens and no database, and the service worker keeps it on the phone for offline use. Another language gets a
+phrasebook by adding a `phrases-xx.js` and listing it in `BOOKS`.
+
 ### People: where everyone is
 
 The trip's **👥 People** tab (`trip-people.js`, [`0034_trip_people.sql`](supabase/migrations/0034_trip_people.sql))
