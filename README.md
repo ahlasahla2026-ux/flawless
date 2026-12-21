@@ -547,6 +547,16 @@ our to-do list by 20 March": the answer carries the new task, the edge function 
 chat also sees the list, so "what's left to do?" works. It adds only what the question asks for, never what a
 confirmation's text says.
 
+### A page for each place
+
+Tapping a plan item (in the list, on the map with **Open**, in the Files tab, from a to-do or from the chat)
+opens it as its own page (`trip.js`): when, a small map with its pin, **Directions** and **Google Maps**, its
+tickets (full screen in one tap), its **🔗 Links** (the place's website, a booking or ticket page), notes, and its
+files and photos with **+ Add photos, camera or files**. Links are kept on the item
+([`0041_trip_plan_links.sql`](supabase/migrations/0041_trip_plan_links.sql)): up to 10, http(s) only, each with an
+optional name; everyone on the trip sees them, offline too, and planners add and remove them. **← Back** returns
+to the trip where it was.
+
 ### Phrasebook
 
 A trip whose languages include Japanese has a **💬 Japanese phrases** button (`phrasebook.js`, phrases in

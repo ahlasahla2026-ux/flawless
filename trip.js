@@ -12,7 +12,7 @@
 // saves it, and kept with the item (places.js); a planner can also put a pin
 // on the map by hand.
 import { el, run, toast, openSheet, activityDates, todayIso, daysBetween } from './ui.js';
-import { findPlace, mapStops, dayColor, hasSpot } from './places.js';
+import { findPlace, mapStops, dayColor, hasSpot, directionsLink, normalUrl, safeUrl, hostOf } from './places.js';
 import { makeTripMap } from './tripmap.js';
 import { openTranslator } from './translator.js';
 import { LANGUAGES, languageName } from './translator-core.js';
@@ -82,6 +82,7 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
   let filesOk = false;
   let me = null;             // the signed-in user's id, for "files I added"
   let savedNote = null;      // the hero's line about the copy kept on this phone
+  let savedText = '';        // what it last said (a page redraw keeps it)
   let lastSave = 0;
   // Before 0023 ran, plan items have no spot on the map: the map then stays away.
   let hasPlaces = true;
@@ -94,6 +95,9 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
   let todos = [];            // the trip's to-dos (trip_todos); todosOk is false before 0032 ran
   let todosOk = false;
   let peopleCtl = null;      // the People tab (trip-people.js) while it's on screen
+  let pageId = null;         // the plan item shown as its own page, or null for the trip
+  let listY = 0;             // where the trip's list was scrolled when a page opened
+  let hasLinks = true;       // before 0041 ran, plan items have no links
   const stopPeople = () => { if (peopleCtl) { peopleCtl.stop(); peopleCtl = null; } };
   if (!offline && supabase) resumeSharing(supabase, trip);
 
@@ -103,7 +107,11 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
       .order('at', { ascending: true, nullsFirst: true })
       .order('created_at', { ascending: true });
     const basic = 'id, day, at, title, place, notes';
-    let { data, error } = await ask(`${basic}, lat, lng, geo_label`);
+    let { data, error } = await ask(`${basic}, lat, lng, geo_label, links`);
+    if (error && /\blinks\b/.test(error.message || '')) {
+      hasLinks = false;
+      ({ data, error } = await ask(`${basic}, lat, lng, geo_label`));
+    }
     if (error && /\b(lat|lng|geo_label)\b/.test(error.message || '')) {
       hasPlaces = false;
       ({ data, error } = await ask(basic));
@@ -153,7 +161,7 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
     return Array.isArray(plan) ? plan : [];
   }
 
-  async function draw({ keepScroll = false } = {}) {
+  async function draw({ keepScroll = false, restoreY = null } = {}) {
     const seq = ++drawSeq;
     const scrollY = window.scrollY;
     if (mapCtl) { mapCtl.remove(); mapCtl = null; }
@@ -169,6 +177,14 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
     planItems = items;
     const today = todayIso();
     const days = tripDays(trip, items);
+    const pageItem = pageId ? items.find((i) => i.id === pageId) : null;
+    if (pageId && !pageItem) pageId = null; // deleted meanwhile: back to the trip
+    if (pageItem) {
+      view.replaceChildren(itemPage(seq, days, items, pageItem));
+      window.scrollTo(0, keepScroll ? scrollY : 0);
+      if (!offline && filesOk) keepOffline(items);
+      return;
+    }
     const ideas = items.filter((i) => !i.day);
     const { stops, missing } = hasPlaces ? mapStops(items, days) : { stops: [], missing: [] };
     const stopOf = new Map(stops.map((s) => [s.item.id, s]));
@@ -233,7 +249,7 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
     const showTodos = todosOk && tab === 'todo';
     const showPeople = !offline && tab === 'people';
     if (showPeople) peopleCtl = peopleTab({ supabase, trip });
-    const openItem = (i) => (filesOk ? itemView(days, i) : itemSheet(days, i));
+    const openItem = (i) => itemView(days, i);
     mapSection = hasPlaces && !showFiles && !showTodos && !showPeople ? mapPanel(seq, days, stops, missing) : null;
     // A planner's chat box at the bottom: ask about the trip, and + to add photos,
     // camera shots or files (under "Not placed yet"; an item's own sheet adds straight to it).
@@ -268,7 +284,7 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
         ...dayPanels,
         ideasPanel]),
       bar));
-    window.scrollTo(0, keepScroll ? scrollY : 0);
+    window.scrollTo(0, restoreY != null ? restoreY : keepScroll ? scrollY : 0);
     if (!offline && filesOk) keepOffline(items);
   }
 
@@ -277,10 +293,11 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
     if (Date.now() - lastSave < 60000) return;
     lastSave = Date.now();
     const n = await saveTripOffline(supabase, trip, items, files, todosOk ? todos : null);
-    if (savedNote && n === files.length) {
-      savedNote.textContent = files.length
+    if (n === files.length) {
+      savedText = files.length
         ? `\u2713 Plan and ${files.length === 1 ? '1 file' : `${files.length} files`} saved on this phone for offline use`
         : '\u2713 Plan saved on this phone for offline use';
+      if (savedNote) savedNote.textContent = savedText;
     }
   }
 
@@ -417,6 +434,7 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
       onMovePin: canPlan ? movePin : null,
       filesOf: (id) => fileCount(id),
       onOpenFiles: filesOk ? (item) => itemView(days, item) : null,
+      onOpenItem: (item) => itemView(days, item),
     })
       .then((ctl) => {
         if (seq !== drawSeq) { ctl.remove(); return; }
@@ -504,7 +522,7 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
       trip.notes ? el('p', { class: 'thero-notes' }, trip.notes) : null,
       offline ? el('p', { class: 'thero-saved' },
         `Offline copy from ${new Date(offline.saved_at).toLocaleString()}`) : null,
-      !offline && filesOk ? (savedNote = el('p', { class: 'thero-saved' })) : null,
+      !offline && filesOk ? (savedNote = el('p', { class: 'thero-saved' }, savedText)) : null,
       offline ? null : el('button', {
         type: 'button', class: 'thero-translate',
         onclick: () => {
@@ -550,9 +568,8 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
       filesBadge(i, days),
       pin,
     ];
-    // With files (0025), anyone taps an item to see its files; a planner also edits it there.
-    if (!canPlan && !filesOk) return el('li', { class: 'titem' }, ...content);
-    const open = () => (filesOk ? itemView(days, i) : itemSheet(days, i));
+    // Anyone taps an item to open its page: where it is, its links and its files.
+    const open = () => itemView(days, i);
     return el('li', {
       class: 'titem tap', tabindex: '0', role: 'button', onclick: open,
       onkeydown: (e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); open(); } },
@@ -585,23 +602,98 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
       }, `\uD83D\uDCCE ${docs}`) : null);
   }
 
-  // One item: its details and its files; a planner can edit it from here.
+  // Open one plan item as its own page (from the list, the map, the Files tab, the chat).
   function itemView(days, i) {
-    const { body, close } = openSheet(i.title, null, 'Close');
-    const mine = files.filter((f) => f.plan_id === i.id);
-    const ctx = fileCtx(i.id, i.title);
-    const onChange = ctx.onChange;
-    ctx.onChange = () => { close(); onChange(); };
-    body.append(...[
-      el('p', { class: 'tview-when muted' },
-        [i.day ? `${dayLabel(i.day)} \u00b7 ${dayFmt.format(isoToDate(i.day))}` : 'Idea, no day yet', hhmm(i.at)]
-          .filter(Boolean).join(' \u00b7 ')),
-      i.place ? el('a', { class: 'tplace', href: mapsLink(i.place), target: '_blank', rel: 'noopener noreferrer' }, '\uD83D\uDCCD ', i.place) : null,
-      i.notes ? el('p', { class: 'tnotes' }, i.notes) : null,
-      el('div', { class: 'field tview-files' }, 'Files, tickets and QR codes'),
-      filesBlock(mine, ctx),
+    if (!pageId) listY = window.scrollY;
+    pageId = i.id;
+    draw();
+  }
+  function closePage() {
+    pageId = null;
+    draw({ restoreY: listY });
+  }
+
+  // One place or plan item as a page: when, where (a small map, directions), its links
+  // (the place's website, a booking page), tickets, files and photos, and notes.
+  // Everyone on the trip sees it; a planner adds links and files and edits it here.
+  function itemPage(seq, days, items, i) {
+    const mine = filesOk ? files.filter((f) => f.plan_id === i.id) : [];
+    const passes = mine.filter(isPass);
+    const ctx = fileCtx(i.id, i.title, items);
+    const when = [i.day ? `${dayLabel(i.day)} \u00b7 ${dayFmt.format(isoToDate(i.day))}` : 'Idea, no day yet', hhmm(i.at)]
+      .filter(Boolean).join(' \u00b7 ');
+    const stop = hasPlaces ? mapStops(items, days).stops.find((st) => st.item.id === i.id) : null;
+
+    // Where: a small map with its pin, and ways to get there.
+    let where = null;
+    if (stop || i.place) {
+      const box = stop ? el('div', { class: 'tmap-box tpage-map', role: 'region', 'aria-label': `Map of \u201c${i.title}\u201d` }) : null;
+      where = el('section', { class: 'panel tpage-where' },
+        el('h3', {}, '\uD83D\uDCCD Where'),
+        i.place ? el('p', { class: 'tpage-place' }, i.place) : null,
+        box,
+        el('div', { class: 'tpage-acts' },
+          stop ? el('a', { class: 'button secondary small', href: directionsLink(stop.lat, stop.lng), target: '_blank', rel: 'noopener noreferrer' }, 'Directions') : null,
+          i.place ? el('a', { class: 'button secondary small', href: mapsLink(i.place), target: '_blank', rel: 'noopener noreferrer' }, 'Google Maps') : null,
+          canPlan && stop ? el('button', { type: 'button', class: 'secondary small', onclick: () => movePin(i) }, 'Move pin') : null));
+      if (box) {
+        mapSection = where;
+        makeTripMap(box, { onMovePin: null }).then((ctl) => {
+          if (seq !== drawSeq || pageId !== i.id) { ctl.remove(); return; }
+          mapCtl = ctl;
+          ctl.show([stop]);
+        }).catch(() => box.replaceChildren(el('p', { class: 'tmap-status' }, 'The map couldn\u2019t load.')));
+      }
+    }
+
+    return el('div', { class: 'trip tpage' },
+      el('button', { type: 'button', class: 'secondary small back', onclick: closePage }, `\u2190 ${trip.name}`),
+      el('section', { class: 'panel tpage-head' },
+        el('div', { class: 'tpage-when' }, when),
+        el('h2', {}, i.title)),
+      passes.length ? el('button', {
+        type: 'button', class: 'fshow', onclick: () => showPasses(supabase, passes, 0, i.title),
+      }, `\uD83C\uDFAB Show ${passes.length === 1 ? 'the ticket' : `the ${passes.length} tickets`} full screen`) : null,
+      where,
+      linksPanel(i),
+      i.notes ? el('section', { class: 'panel' }, el('h3', {}, '\uD83D\uDCDD Notes'), el('p', { class: 'tnotes', dir: 'auto' }, i.notes)) : null,
+      filesOk ? el('section', { class: 'panel tpage-files' },
+        el('h3', {}, '\uD83D\uDCCE Tickets, files and photos'),
+        filesBlock(mine, ctx)) : null,
       canPlan ? el('div', { class: 'actions' },
-        el('button', { type: 'button', class: 'secondary', onclick: () => { close(); itemSheet(days, i); } }, 'Edit this item')) : null].filter(Boolean));
+        el('button', { type: 'button', class: 'secondary', onclick: () => itemSheet(days, i) }, 'Edit this item')) : null);
+  }
+
+  // The item's links: the place's website, a booking or ticket page. Planners add and remove.
+  function linksPanel(i) {
+    const links = Array.isArray(i.links) ? i.links.filter((l) => safeUrl(l?.url)) : [];
+    if (!links.length && (!canPlan || !hasLinks || offline)) return null;
+    const save = async (next) => {
+      const ok = await run(supabase.from('trip_plan').update({ links: next }).eq('id', i.id), 'Saved');
+      if (ok) draw({ keepScroll: true });
+    };
+    const row = (l, k) => el('li', { class: 'tlink' },
+      el('a', { href: safeUrl(l.url), target: '_blank', rel: 'noopener noreferrer' },
+        el('span', { class: 'tlink-label', dir: 'auto' }, l.label || hostOf(l.url)),
+        el('span', { class: 'tlink-host' }, hostOf(l.url))),
+      canPlan && !offline ? el('button', {
+        type: 'button', class: 'secondary small tlink-del', 'aria-label': `Remove the link ${l.label || hostOf(l.url)}`,
+        onclick: () => { if (window.confirm(`Remove the link \u201c${l.label || hostOf(l.url)}\u201d?`)) save(links.filter((_, j) => j !== k)); },
+      }, '\u2715') : null);
+    const add = canPlan && !offline && hasLinks && links.length < 10 ? el('button', {
+      type: 'button', class: 'secondary small tlink-add',
+      onclick: () => {
+        const url = normalUrl(window.prompt(links.length ? 'Paste the link (website, booking, tickets):' : `The website of \u201c${i.title}\u201d, or a booking page:`, 'https://'));
+        if (url === null) return;
+        if (!url) { toast('That isn\u2019t a web address', true); return; }
+        const label = (window.prompt('A name for it (optional), e.g. Official site, Tickets:', '') || '').trim().slice(0, 80);
+        save([...links, label ? { url, label } : { url }]);
+      },
+    }, links.length ? '+ Add a link' : '+ Add the website or a link') : null;
+    return el('section', { class: 'panel tpage-links' },
+      el('h3', {}, '\uD83D\uDD17 Links'),
+      links.length ? el('ul', { class: 'tlinks' }, links.map(row)) : null,
+      add);
   }
 
   // Add or change one thing in the plan (planners).
