@@ -28,8 +28,15 @@ import { sendPush, signingKey } from "./webpush.ts";
 import { reminderText, type TodayItem } from "./message.ts";
 import { snapshotText, type Snapshot } from "./snapshot.ts";
 
+// The Parent tab calls this from the browser ("send me one now"), which first asks with OPTIONS.
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
 const reply = (status: number, body: unknown) =>
-  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+  new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 
 const PUSH_HOSTS = /^(fcm\.googleapis\.com|android\.googleapis\.com|[a-z0-9.-]+\.push\.apple\.com|updates\.push\.services\.mozilla\.com|push\.services\.mozilla\.com|[a-z0-9.-]+\.notify\.windows\.com)$/;
 const okEndpoint = (e: string) => { try { const u = new URL(e); return u.protocol === "https:" && PUSH_HOSTS.test(u.hostname); } catch { return false; } };
@@ -89,6 +96,7 @@ async function sendSnapshot(db: Db, userId: string, keys: { vapid: Vapid; key: C
 }
 
 Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return reply(405, { error: "method" });
   const url = Deno.env.get("SUPABASE_URL")!;
   const db = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
