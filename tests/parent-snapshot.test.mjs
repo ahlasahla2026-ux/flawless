@@ -105,3 +105,49 @@ test('a very long snapshot is cut to fit a notification', () => {
   assert.equal(t.body.length, 1000);
   assert.ok(t.body.endsWith('\u2026'));
 });
+
+// ---- Students (0037) ----
+const { studentSnapshotText } = await import('../supabase/functions/send-reminders/snapshot.ts');
+
+test('student: praise, then today as a small goal, nearest test first, no readiness', () => {
+  const t = studentSnapshotText({ today: '2026-12-21', name: 'Alex Example', subjects: [
+    { id: 'm', name: 'Math 9th grade', subject: 'Math', yesterday_seconds: 1500, yesterday_answers: 20,
+      test: { date: '2026-12-28', days_left: 7, today: { day: '2026-12-21', kind: 'daily', title: '3 סבבים', done: false },
+        yesterday: { day: '2026-12-20', done: true } } },
+    { id: 'h', name: 'History: World War I', yesterday_seconds: 900, yesterday_answers: 12,
+      test: { date: '2026-12-22', days_left: 1, today: { day: '2026-12-21', kind: 'daily', title: 'סבב אחד', done: false },
+        yesterday: { day: '2026-12-20', done: true } } },
+  ] });
+  assert.equal(t.title, '\u2600\uFE0F בוקר טוב Alex!');
+  assert.deepEqual(lines(t), [
+    'כל הכבוד על 40 דק׳ תרגול אתמול, והתוכנית הושלמה \u2713',
+    '\u2022 History: מבחן מחר. סבב אחד היום ונכנסים מוכנים \uD83D\uDCAA',
+    '\u2022 Math: היום 3 סבבים, עוד צעד לקראת המבחן ב-28.12',
+  ]);
+  assert.ok(!/מוכנות/.test(t.body));
+});
+
+test('student: a day without practice is a fresh start, and test day wishes luck', () => {
+  const t = studentSnapshotText({ today: '2026-12-22', name: 'Sam', subjects: [
+    { id: 'l', name: 'Literature: Antigone', yesterday_seconds: 0, yesterday_answers: 0,
+      test: { date: '2026-12-22', days_left: 0, today: null, yesterday: { day: '2026-12-21', done: false } } },
+    { id: 'n', name: 'History: Nazi Germany', yesterday_seconds: 20, yesterday_answers: 0,
+      test: { date: '2026-12-23', days_left: 1, today: { day: '2026-12-22', kind: 'practice', title: 'מבחן תרגול', done: true } } },
+    { id: 'x', name: 'Art', yesterday_seconds: 0, test: null },
+  ] });
+  assert.deepEqual(lines(t), [
+    'יום חדש, התחלה חדשה \u2728',
+    '\u2022 Literature: היום המבחן! כל התרגול שלך איתך. בהצלחה \uD83C\uDF40',
+    '\u2022 History: מבחן מחר. עוד חזרה קלה ונכנסים בביטחון \uD83D\uDCAA',
+  ]);
+});
+
+test('student: answers without minutes, plan not done, nothing to send without paths', () => {
+  const t = studentSnapshotText({ today: '2026-12-21', email: 'kid@example.com', subjects: [
+    { id: 'a', name: 'Math', yesterday_seconds: 30, yesterday_answers: 1,
+      test: { date: '2027-01-10', days_left: 20, today: null, yesterday: { day: '2026-12-20', done: false } } },
+  ] });
+  assert.equal(t.title, '\u2600\uFE0F בוקר טוב kid!');
+  assert.deepEqual(lines(t), ['כל הכבוד על שאלה אחת אתמול!', '\u2022 Math: המבחן ב-10.1, ממשיכים ככה \uD83D\uDC4F']);
+  assert.equal(studentSnapshotText({ today: '2026-12-21', name: 'X', subjects: [] }), null);
+});

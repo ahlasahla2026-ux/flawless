@@ -338,6 +338,13 @@ How it's sent (`supabase/migrations/0035_parent_snapshot.sql`, `supabase/functio
 parent's snapshot for the day and sends it to their phones (0036 widened this from one hour: GitHub runs the
 schedule only about once an hour). A parent with no phone turned on gets nothing.
 
+### Morning message for students
+
+The same run sends each student (anyone who is a **student** on a learning path) a short, encouraging message
+about their own paths only (0037): praise for yesterday's practice (a day without practice gets "יום חדש, התחלה
+חדשה"), today's step as a small goal, and a word for the next test; no readiness numbers. Tapping it opens their
+home screen, where **☀️ הודעת בוקר** turns notifications on for the phone and sends one right away to try it.
+
 ## Live translator
 
 On a trip, **🗣️ Live translator** opens a screen where one phone listens to whoever is speaking (a guide, a

@@ -112,3 +112,67 @@ export function snapshotText(snap: Snapshot): { title: string; body: string } | 
   // Push services take about 4 KB; keep well under it.
   return { title: "\u2600\uFE0F בוקר טוב \u00B7 תמונת מצב", body: body.length > 1000 ? body.slice(0, 999) + "\u2026" : body };
 }
+
+// ---- The students' morning message (migration 0037) -------------------------------------------
+//
+//   ☀️ בוקר טוב יואב!
+//   כל הכבוד על 40 דק׳ תרגול אתמול, והתוכנית הושלמה ✓
+//   • History: מבחן מחר. סבב אחד היום ונכנסים מוכנים 💪
+//   • Math: היום 3 סבבים, עוד צעד לקראת המבחן ב-28.12
+//
+// Only encouragement: no readiness numbers, and a day without practice gets a fresh start, not a
+// remark. Written so it reads the same for a boy or a girl.
+
+export type StudentSubject = {
+  id: string; name: string; subject?: string | null;
+  yesterday_seconds?: number; yesterday_answers?: number;
+  test?: { date: string; days_left: number; today?: Step; yesterday?: Step } | null;
+};
+export type StudentSnapshot = { today: string; name?: string | null; email?: string | null; subjects: StudentSubject[] };
+
+// Yesterday, as praise, or a fresh start when nothing was practised.
+function praiseLine(subjects: StudentSubject[]): string {
+  const secs = subjects.reduce((n, s) => n + (s.yesterday_seconds || 0), 0);
+  const answers = subjects.reduce((n, s) => n + (s.yesterday_answers || 0), 0);
+  const planned = subjects.filter((s) => s.test?.yesterday);
+  const allDone = planned.length > 0 && planned.every((s) => s.test!.yesterday!.done);
+  if (secs < 60 && !answers) {
+    return allDone ? "כל הכבוד, התוכנית של אתמול הושלמה \u2713" : "יום חדש, התחלה חדשה \u2728";
+  }
+  const what = secs >= 60
+    ? `${minutesText(secs)} תרגול`
+    : (answers === 1 ? "שאלה אחת" : `${answers} שאלות`);
+  return `כל הכבוד על ${what} אתמול${allDone ? ", והתוכנית הושלמה \u2713" : "!"}`;
+}
+
+// One line per path with a test ahead, nearest first: today's step as a small goal.
+function goalLines(subjects: StudentSubject[]): string[] {
+  const names = shortNames(subjects as Subject[]);
+  return subjects
+    .filter((s) => s.test && typeof s.test.days_left === "number" && s.test.days_left >= 0)
+    .sort((a, b) => a.test!.days_left - b.test!.days_left)
+    .map((s) => {
+      const t = s.test!;
+      const step = t.today && !t.today.done ? stepText(t.today) : "";
+      const name = names.get(s.id);
+      if (t.days_left === 0) return `\u2022 ${name}: היום המבחן! כל התרגול שלך איתך. בהצלחה \uD83C\uDF40`;
+      if (t.days_left === 1) {
+        return step
+          ? `\u2022 ${name}: מבחן מחר. ${step} היום ונכנסים מוכנים \uD83D\uDCAA`
+          : `\u2022 ${name}: מבחן מחר. עוד חזרה קלה ונכנסים בביטחון \uD83D\uDCAA`;
+      }
+      return step
+        ? `\u2022 ${name}: היום ${step}, עוד צעד לקראת המבחן ב-${ddmm(t.date)}`
+        : `\u2022 ${name}: המבחן ב-${ddmm(t.date)}, ממשיכים ככה \uD83D\uDC4F`;
+    });
+}
+
+// The notification, or null when the student has no learning path.
+export function studentSnapshotText(snap: StudentSnapshot): { title: string; body: string } | null {
+  const subjects = snap.subjects || [];
+  if (!subjects.length) return null;
+  const name = firstName({ name: snap.name, email: snap.email });
+  const lines = [praiseLine(subjects), ...goalLines(subjects)];
+  const body = lines.map((l) => RLM + l).join("\n");
+  return { title: `\u2600\uFE0F בוקר טוב ${name}!`, body: body.length > 1000 ? body.slice(0, 999) + "\u2026" : body };
+}
