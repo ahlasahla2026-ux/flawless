@@ -527,6 +527,15 @@ ul.mini li:first-child { border-top: 0; }
 .snap-preview { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--accent-soft); }
 .snap-title { font-weight: 700; margin-bottom: 4px; }
 .snap-body { white-space: pre-line; overflow-wrap: anywhere; font-size: .92rem; line-height: 1.5; }
+.ss-entry button { width: 100%; font-size: 1.05rem; }
+.ss-entry p { margin: 8px 0 0; }
+.ss-headline { font-size: 1.15rem; font-weight: 600; margin: 4px 0 0; }
+.ss-head { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; justify-content: space-between; }
+.ss-head h2 { margin: 0; font-size: 1.15rem; }
+.ss-block { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.ss-label { font-weight: 700; color: var(--accent); margin-bottom: 4px; }
+.ss-lines { margin: 0; padding-inline-start: 20px; display: grid; gap: 4px; font-size: 1.05rem; line-height: 1.45; }
+.ss-none { margin: 0; }
 
 /* Live translator (translator.js): big, high-contrast subtitles that are easy
    to read outdoors with one hand. --trsize is the reader's own text size. */

@@ -8,6 +8,7 @@ import { drawToday, hasDayItems } from './today.js';
 import { loadMyStudents, drawParentTab } from './school.js';
 import { myRemindersCard } from './reminders.js';
 import { parentSnapshotCard } from './snapshot-card.js';
+import { openStudentSnapshot, studentSnapshotButton } from './student-snapshot.js';
 
 export function renderJoin(view, supabase, me, refresh) {
   const declined = me.status === 'declined';
@@ -61,6 +62,7 @@ export async function renderMemberHome(view, supabase, isCurrent = () => true, t
   const kids = activities?.some((a) => a.my_role === 'parent') ? await loadMyStudents(supabase) : [];
   if (!isCurrent()) return;
   const back = () => renderMemberHome(view, supabase, isCurrent, 'home');
+  const isStudent = !!activities?.some((a) => a.type === 'learning_path' && a.my_role === 'student');
   // From "today" (today.js): open the activity, straight at a step when there is one.
   const openAt = (a, start) => typeOf(a).open(view, supabase, a, { onBack: back, isAdmin: false, start });
 
@@ -74,8 +76,10 @@ export async function renderMemberHome(view, supabase, isCurrent = () => true, t
   const home = () => [
     activities && hasDayItems(activities) ? drawToday(supabase, activities, openAt) : '',
     myRemindersCard(supabase), // the reminders an admin set for this person, and this phone's switch
-    // A student on a learning path: their encouraging morning message (0037) and this phone's switch.
-    activities?.some((a) => a.type === 'learning_path' && a.my_role === 'student') ? parentSnapshotCard(supabase, 'student') : '',
+    // A student on a learning path: the snapshot screen (0038), their encouraging morning message
+    // (0037) and this phone's switch.
+    isStudent ? studentSnapshotButton(() => openStudentSnapshot(view, supabase, back)) : '',
+    isStudent ? parentSnapshotCard(supabase, 'student') : '',
     el('section', { class: 'panel' },
       el('h2', {}, 'Your activities'),
       activities && activities.length
