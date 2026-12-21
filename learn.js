@@ -9,11 +9,15 @@
 // A topic can come with study notes (summary, key terms, dates, people) and written questions,
 // as the History path does (0013): the notes open above the first question, and the written
 // questions are answered (typed or photographed) and checked by AI.
+//
+// A Math question has a sketch board for working it out (board.js, mathly's board): beside the
+// question on a desktop screen, full screen on a phone.
 import { el, run, toast } from './ui.js';
 import { fmt } from './math.js';
 import { rich, drawing, shuffled, fill } from './learn-ui.js';
 import { testScreens } from './testplan.js';
 import { startTiming } from './timer.js';
+import { loadBoard, isMath, attachBoard } from './board.js';
 
 const STATE_ICON = { mastered: '\uD83D\uDC51', learning: '\u25D0', not_started: '\u25CB' };
 
@@ -25,11 +29,13 @@ export function openPath(view, supabase, pathId, onBack, start = null) {
   let drawSeq = 0; // a slower, older draw must not paint over a newer one
 
   function show(...nodes) {
-    view.replaceChildren(el('div', { class: 'learn', dir: 'rtl', lang: 'he' }, ...nodes));
+    // mx-sheet: the screen the sketch board sits beside (board.css)
+    view.replaceChildren(el('div', { class: 'learn mx-sheet', dir: 'rtl', lang: 'he' }, ...nodes));
     window.scrollTo(0, 0);
   }
   // Count the time spent on this path's screens, for the parents' school dashboard.
   startTiming(supabase, pathId, view);
+  loadBoard(); // ready before the first Math question
   const backButton = (label, onClick) =>
     el('button', { type: 'button', class: 'secondary small back', onclick: onClick }, `\u2192 ${label}`);
 
@@ -44,6 +50,15 @@ export function openPath(view, supabase, pathId, onBack, start = null) {
       return null;
     }
     return data;
+  }
+
+  // The sketch board's button for a Math question, at the top of its panel (board.js).
+  // Call after show(): it needs the question on the page.
+  function boardFor(question, key, panel) {
+    if (!isMath(question)) return;
+    const slot = el('div', { class: 'board-row' });
+    panel.prepend(slot);
+    attachBoard(view, slot, key, panel.querySelector('.qbody') || panel);
   }
 
   // ---- The map ---------------------------------------------------------------
@@ -224,16 +239,15 @@ export function openPath(view, supabase, pathId, onBack, start = null) {
       feedback.querySelector('button:last-child')?.focus();
     }
 
-    show(
-      ...skillHeader(skill, state, run, state === 'not_started' && round.answered === 0),
-      el('section', { class: 'panel question' },
-        el('div', { class: 'qhead' },
-          el('span', { class: 'muted small' }, `שאלה ${round.answered + 1} מתוך ${round.total}`),
-          roundDots(round)),
-        rich('div', 'qtext', question.question),
-        drawing(question),
-        el('div', { class: 'choices' }, buttons),
-        feedback));
+    const panel = el('section', { class: 'panel question' },
+      el('div', { class: 'qhead' },
+        el('span', { class: 'muted small' }, `שאלה ${round.answered + 1} מתוך ${round.total}`),
+        roundDots(round)),
+      el('div', { class: 'qbody' }, rich('div', 'qtext', question.question), drawing(question)),
+      el('div', { class: 'choices' }, buttons),
+      feedback);
+    show(...skillHeader(skill, state, run, state === 'not_started' && round.answered === 0), panel);
+    boardFor(question, `practice:${question.key}`, panel);
   }
 
   function drawRoundResult(skill, round, state) {
@@ -299,22 +313,21 @@ export function openPath(view, supabase, pathId, onBack, start = null) {
         });
         return b;
       });
-      show(
-        backButton('למפה', drawMap),
-        el('section', { class: 'panel question' },
-          el('div', { class: 'qhead' },
-            el('span', { class: 'muted small' }, `חזרה על טעויות \u00B7 ${count} שאלות ברשימה`)),
-          el('div', { class: 'muted small' }, `${lesson.name} \u00B7 ${skill.name}`),
-          rich('div', 'qtext', card.question),
-          drawing(card),
-          el('div', { class: 'choices' }, buttons),
-          feedback));
+      const panel = el('section', { class: 'panel question' },
+        el('div', { class: 'qhead' },
+          el('span', { class: 'muted small' }, `חזרה על טעויות \u00B7 ${count} שאלות ברשימה`)),
+        el('div', { class: 'muted small' }, `${lesson.name} \u00B7 ${skill.name}`),
+        el('div', { class: 'qbody' }, rich('div', 'qtext', card.question), drawing(card)),
+        el('div', { class: 'choices' }, buttons),
+        feedback);
+      show(backButton('למפה', drawMap), panel);
+      boardFor(card, `review:${card.key}`, panel);
     }
     drawCard();
   }
 
   const tests = testScreens({ view, call, show, load, backButton, pathId, bump: () => ++drawSeq, current: () => drawSeq,
-                               drawMap, drawSkill, mistakeBox, supabase });
+                               drawMap, drawSkill, mistakeBox, supabase, boardFor });
 
   function jump(s) {
     if (s.go === 'skill' && s.skill) return drawSkill(s.skill);

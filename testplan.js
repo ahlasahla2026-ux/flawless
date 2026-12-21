@@ -89,7 +89,7 @@ function outline(tasks, know = 'ידע מהספר') {
 }
 
 export function testScreens(ctx) {
-  const { view, call, show, load, backButton, drawMap, drawSkill, mistakeBox, supabase } = ctx;
+  const { view, call, show, load, backButton, drawMap, drawSkill, mistakeBox, supabase, boardFor } = ctx;
 
   // ---- The card on the map ------------------------------------------------------------
 
@@ -330,30 +330,29 @@ export function testScreens(ctx) {
       const q = attempt.questions[index];
       order[q.key] ||= shuffled(q.choices);
       const answered = attempt.questions.filter((x) => answers[x.key] !== undefined).length;
-      show(
-        backButton('למפה (המבחן נשמר)', drawMap),
-        el('section', { class: 'panel question' },
-          el('div', { class: 'qhead' },
-            el('b', {}, attempt.title),
-            attempt.due_at ? clock : null),
-          el('div', { class: 'qnav', role: 'tablist' }, attempt.questions.map((x, i) => el('button', {
-            type: 'button', class: 'qpill' + (i === index ? ' at' : '') + (answers[x.key] !== undefined ? ' answered' : ''),
-            'aria-label': `שאלה ${i + 1}`, onclick: () => { index = i; draw(); },
-          }, String(i + 1)))),
-          el('div', { class: 'muted small' }, `שאלה ${index + 1} מתוך ${attempt.questions.length} \u00B7 נענו ${answered}`),
-          rich('div', 'qtext', q.question),
-          drawing(q),
-          el('div', { class: 'choices' }, order[q.key].map((c) => {
-            const b = el('button', { type: 'button', class: 'choice' + (answers[q.key] === c.index ? ' picked' : '') });
-            b.innerHTML = fmt(c.text);
-            b.addEventListener('click', () => choose(q, c, b));
-            return b;
-          })),
-          el('div', { class: 'row' },
-            el('button', { type: 'button', class: 'secondary', disabled: index === 0, onclick: () => { index -= 1; draw(); } }, '\u2192 הקודמת'),
-            el('button', { type: 'button', class: 'secondary', disabled: index === attempt.questions.length - 1,
-              onclick: () => { index += 1; draw(); } }, 'הבאה \u2190')),
-          el('button', { type: 'button', class: 'submit', onclick: () => submit() }, 'להגיש את המבחן')));
+      const panel = el('section', { class: 'panel question' },
+        el('div', { class: 'qhead' },
+          el('b', {}, attempt.title),
+          attempt.due_at ? clock : null),
+        el('div', { class: 'qnav', role: 'tablist' }, attempt.questions.map((x, i) => el('button', {
+          type: 'button', class: 'qpill' + (i === index ? ' at' : '') + (answers[x.key] !== undefined ? ' answered' : ''),
+          'aria-label': `שאלה ${i + 1}`, onclick: () => { index = i; draw(); },
+        }, String(i + 1)))),
+        el('div', { class: 'muted small' }, `שאלה ${index + 1} מתוך ${attempt.questions.length} \u00B7 נענו ${answered}`),
+        el('div', { class: 'qbody' }, rich('div', 'qtext', q.question), drawing(q)),
+        el('div', { class: 'choices' }, order[q.key].map((c) => {
+          const b = el('button', { type: 'button', class: 'choice' + (answers[q.key] === c.index ? ' picked' : '') });
+          b.innerHTML = fmt(c.text);
+          b.addEventListener('click', () => choose(q, c, b));
+          return b;
+        })),
+        el('div', { class: 'row' },
+          el('button', { type: 'button', class: 'secondary', disabled: index === 0, onclick: () => { index -= 1; draw(); } }, '\u2192 הקודמת'),
+          el('button', { type: 'button', class: 'secondary', disabled: index === attempt.questions.length - 1,
+            onclick: () => { index += 1; draw(); } }, 'הבאה \u2190')),
+        el('button', { type: 'button', class: 'submit', onclick: () => submit() }, 'להגיש את המבחן'));
+      show(backButton('למפה (המבחן נשמר)', drawMap), panel);
+      boardFor?.(q, `attempt:${attempt.id}:${q.key}`, panel);
       if (attempt.due_at) tick();
     }
 
