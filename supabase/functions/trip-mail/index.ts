@@ -31,6 +31,12 @@
 // that trip (public.can_plan_trip, asked as that person) may; it's then read and kept
 // exactly like an emailed confirmation.
 //
+// From an iPhone Shortcut: POST .../trip-mail?phone=<key>, the planner's personal phone
+// key (public.trip_phone_new_key, 0042). The body can be Postmark's shape, or simply
+// { File: <base64>, Name?, Text? }: one shared PDF, picture or piece of text. The file's
+// type is worked out from its first bytes, since a Shortcut doesn't send one. The key
+// works only while its owner plans the trip (public.trip_phone_lookup).
+//
 // Deployed with verify_jwt off: the key is the password. No secrets to set:
 // SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided by Supabase.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
@@ -205,6 +211,68 @@ async function share(req: Request, mail: Record<string, unknown>) {
   return ingest(db, trip, (items || []) as Item[], sender, { ...mail, From: sender });
 }
 
+// What a file is, from its first bytes (an iPhone Shortcut sends no type).
+export function sniff(bytes: Uint8Array): string | null {
+  const b = (i: number) => bytes[i];
+  const ascii = (from: number, to: number) => String.fromCharCode(...bytes.slice(from, to));
+  if (bytes.length >= 5 && ascii(0, 5) === "%PDF-") return "application/pdf";
+  if (bytes.length >= 8 && b(0) === 0x89 && ascii(1, 4) === "PNG") return "image/png";
+  if (bytes.length >= 3 && b(0) === 0xff && b(1) === 0xd8 && b(2) === 0xff) return "image/jpeg";
+  if (bytes.length >= 6 && ascii(0, 4) === "GIF8") return "image/gif";
+  if (bytes.length >= 12 && ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP") return "image/webp";
+  if (bytes.length >= 12 && ascii(4, 8) === "ftyp" && /^(heic|heix|hevc|mif1|msf1|heis)$/.test(ascii(8, 12))) return "image/heic";
+  try {
+    new TextDecoder("utf-8", { fatal: true }).decode(bytes.slice(0, 200_000));
+    return "text/plain";
+  } catch {
+    return null;
+  }
+}
+
+const NAME_EXT: Record<string, string> = { "application/pdf": "pdf", "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp", "image/heic": "heic" };
+
+// A Shortcut's simple body ({ File, Name, Text }) as Postmark's shape. Shared text (or a
+// web address) becomes the email's text; a PDF or picture becomes its attachment.
+export function phoneMail(mail: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...mail };
+  const text: string[] = [String(mail.TextBody || mail.Text || "").trim()].filter(Boolean);
+  const attachments = Array.isArray(mail.Attachments) ? [...mail.Attachments as Record<string, unknown>[]] : [];
+  if (typeof mail.File === "string" && mail.File.trim()) attachments.push({ Name: mail.Name, Content: mail.File });
+  const kept: Record<string, unknown>[] = [];
+  for (const a of attachments) {
+    if (typeof a?.Content !== "string") continue;
+    let bytes: Uint8Array;
+    try { bytes = fromBase64(a.Content); } catch { continue; }
+    const given = String(a.ContentType || "").toLowerCase();
+    const type = given && given !== "application/octet-stream" ? given : sniff(bytes);
+    if (type === "text/plain") { text.push(new TextDecoder().decode(bytes).slice(0, MAX_TEXT).trim()); continue; }
+    if (!type) continue;
+    const ext = NAME_EXT[type] || "bin";
+    let name = String(a.Name || "").trim().slice(0, 150) || `Shared from iPhone.${ext}`;
+    if (!/\.[a-z0-9]{2,5}$/i.test(name)) name = `${name}.${ext}`;
+    kept.push({ Name: name, ContentType: type, Content: a.Content });
+  }
+  out.TextBody = text.filter(Boolean).join("\n\n");
+  out.Attachments = kept;
+  const firstName = kept.length ? String(kept[0].Name).replace(/\.[a-z0-9]{2,5}$/i, "") : "";
+  const firstLine = (out.TextBody as string).split("\n").find((l) => l.trim()) || "";
+  out.Subject = String(mail.Subject || "").trim() || firstName || firstLine.slice(0, 120) || "Shared from iPhone";
+  delete out.File; delete out.Text;
+  return out;
+}
+
+async function fromPhone(phone: string, raw: Record<string, unknown>) {
+  if (phone.length < 32 || phone.length > 128) return reply(401, { error: "bad_key" });
+  const db = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"), { auth: { persistSession: false } });
+  const { data: trip, error } = await db.rpc("trip_phone_lookup", { p_key: phone });
+  if (error) return reply(500, { error: "lookup_failed" });
+  if (!trip) return reply(401, { error: "bad_key" });
+  const mail = phoneMail(raw);
+  if (!(mail.Attachments as unknown[]).length && !String(mail.TextBody || "").trim()) return reply(400, { error: "nothing_shared" });
+  const sender = String(trip.sender || "");
+  return ingest(db, trip, trip.items || [], sender, { ...mail, From: sender });
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return reply(405, { error: "post_only" });
@@ -220,6 +288,8 @@ Deno.serve(async (req: Request) => {
   }
   if (!key && mail.action === "reread") return reread(req, String(mail.mail_id || ""));
   if (!key && mail.action === "share") return share(req, mail);
+  const phone = new URL(req.url).searchParams.get("phone") || "";
+  if (!key && phone) return fromPhone(phone, mail);
   if (key.length < 32 || key.length > 128) return reply(401, { error: "bad_key" });
 
   const db = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"), {

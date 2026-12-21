@@ -21,6 +21,7 @@ import { askBar } from './trip-ask.js';
 import { openCosts } from './trip-costs.js';
 import { loadTodos, todoTab, placeTodos, openCount } from './trip-todos.js';
 import { openTripEmail } from './trip-email.js';
+import { openPhoneShare } from './trip-phone.js';
 import { peopleTab, resumeSharing, isSharing } from './trip-people.js';
 import { phrasebooksFor, openPhrasebook } from './phrasebook.js';
 
@@ -541,6 +542,10 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
         type: 'button', class: 'secondary small thero-mail',
         onclick: () => openTripEmail(supabase, trip),
       }, '\uD83D\uDCE7 Email confirmations to this trip') : null,
+      canPlan && filesOk ? el('button', {
+        type: 'button', class: 'secondary small thero-phone',
+        onclick: () => openPhoneShare(supabase, trip),
+      }, '\uD83D\uDCF1 Share to this trip from your phone') : null,
       canPlan ? el('button', { type: 'button', class: 'secondary small thero-edit', onclick: editTrip }, 'Edit trip') : null,
       canPlan ? el('button', { type: 'button', class: 'secondary small thero-cost', onclick: () => openCosts(supabase, trip) },
         '\uD83D\uDCB0 Usage and cost') : null);
