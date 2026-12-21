@@ -74,6 +74,8 @@ export async function renderMemberHome(view, supabase, isCurrent = () => true, t
   const home = () => [
     activities && hasDayItems(activities) ? drawToday(supabase, activities, openAt) : '',
     myRemindersCard(supabase), // the reminders an admin set for this person, and this phone's switch
+    // A student on a learning path: their encouraging morning message (0037) and this phone's switch.
+    activities?.some((a) => a.type === 'learning_path' && a.my_role === 'student') ? parentSnapshotCard(supabase, 'student') : '',
     el('section', { class: 'panel' },
       el('h2', {}, 'Your activities'),
       activities && activities.length

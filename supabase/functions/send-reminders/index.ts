@@ -15,10 +15,11 @@
 // which is public, can call it as is).
 //
 // It also sends the parents' morning snapshot (migration 0035, snapshot.ts): at the first call
-// between 07:00 and 08:00 Israel time, each parent gets one, to the same phones as reminders.
-// A signed-in parent can ask for theirs right away from the Parent tab: a call with
-// {"snapshot_test": true} and their sign-in token sends it only to them (at most once a minute)
-// and answers with its text.
+// between 07:00 and 10:00 Israel time, each parent gets one, to the same phones as reminders.
+// The same run sends each student an encouraging morning message about their own paths
+// (migration 0037). A signed-in parent can ask for theirs right away from the Parent tab: a call
+// with {"snapshot_test": true} and their sign-in token sends it only to them (at most once a
+// minute) and answers with its text; {"snapshot_test": "student"} does the same for a student.
 //
 // Uses the same app keys as notify-score (table public.push_keys, made by notify-score on
 // its first use). No secrets to set.
@@ -26,7 +27,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { sendPush, signingKey } from "./webpush.ts";
 import { reminderText, type TodayItem } from "./message.ts";
-import { snapshotText, type Snapshot } from "./snapshot.ts";
+import { snapshotText, studentSnapshotText, type Snapshot, type StudentSnapshot } from "./snapshot.ts";
 
 // The Parent tab calls this from the browser ("send me one now"), which first asks with OPTIONS.
 const CORS = {
@@ -76,19 +77,31 @@ async function loadKeys(db: Db, url: string) {
   return { vapid, key: await signingKey(vapid) };
 }
 
-// One parent's snapshot: its text (null when they have no child to report on) and where it went.
-async function sendSnapshot(db: Db, userId: string, keys: { vapid: Vapid; key: CryptoKey } | null, date: string | null) {
-  const { data: snap, error } = await db.rpc("parent_snapshot", { p_parent: userId });
+// Parents get the snapshot of their children (0035); students their own encouraging message (0037).
+type Kind = "parent" | "student";
+const KIND = {
+  parent: { read: "parent_snapshot", arg: "p_parent", sent: "parent_snapshot_sent", tag: "parent-snapshot", url: "/?go=parent",
+            // deno-lint-ignore no-explicit-any
+            text: (d: any) => snapshotText(d as Snapshot) },
+  student: { read: "student_snapshot", arg: "p_student", sent: "student_snapshot_sent", tag: "student-snapshot", url: "/?go=today",
+             // deno-lint-ignore no-explicit-any
+             text: (d: any) => studentSnapshotText(d as StudentSnapshot) },
+};
+
+// One person's morning message: its text (null when there is nothing to report) and where it went.
+async function sendSnapshot(db: Db, userId: string, keys: { vapid: Vapid; key: CryptoKey } | null, date: string | null, kind: Kind = "parent") {
+  const k = KIND[kind];
+  const { data: snap, error } = await db.rpc(k.read, { [k.arg]: userId });
   if (error) return { error: "snapshot", message: error.message };
-  const text = snapshotText(snap as Snapshot);
+  const text = k.text(snap);
   if (!text) return { text: null, phones: 0, delivered: 0 };
   const { data: targets } = await db.rpc("reminder_targets", { p_user: userId });
   const list = (targets || []) as Target[];
   const res = keys && list.length
-    ? await sendAll(list, JSON.stringify({ title: text.title, body: text.body, tag: "parent-snapshot", url: "/?go=parent" }), keys.vapid, keys.key)
+    ? await sendAll(list, JSON.stringify({ title: text.title, body: text.body, tag: k.tag, url: k.url }), keys.vapid, keys.key)
     : { delivered: 0, gone: [] as string[], failed: [] as number[] };
   if (date) {
-    await db.rpc("parent_snapshot_sent", {
+    await db.rpc(k.sent, {
       p_user: userId, p_date: date, p_phones: list.length, p_delivered: res.delivered, p_gone: res.gone,
     });
   }
@@ -107,15 +120,17 @@ Deno.serve(async (req: Request) => {
   const today = israelDate(now);
 
   // A parent trying it now from the Parent tab: only to them, and only with their own sign-in.
-  if (input && input.snapshot_test === true) {
+  if (input && (input.snapshot_test === true || input.snapshot_test === "student")) {
+    const kind: Kind = input.snapshot_test === "student" ? "student" : "parent";
     const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
     const { data: who } = token ? await db.auth.getUser(token) : { data: null };
     const userId = who?.user?.id;
     if (!userId) return reply(401, { error: "sign-in" });
-    const { data: ok, error } = await db.rpc("parent_snapshot_claim_test", { p_user: userId });
+    const claim = kind === "student" ? "student_snapshot_claim_test" : "parent_snapshot_claim_test";
+    const { data: ok, error } = await db.rpc(claim, { p_user: userId });
     if (error) return reply(500, { error: "claim", message: error.message });
-    if (!ok) return reply(429, { error: "wait" }); // not a parent, or asked less than a minute ago
-    const r = await sendSnapshot(db, userId, await loadKeys(db, url), null);
+    if (!ok) return reply(429, { error: "wait" }); // not a parent (student), or asked less than a minute ago
+    const r = await sendSnapshot(db, userId, await loadKeys(db, url), null, kind);
     return reply("error" in r ? 500 : 200, r);
   }
 
@@ -123,7 +138,9 @@ Deno.serve(async (req: Request) => {
   if (error) return reply(500, { error: "claim", message: error.message });
   const snap = await db.rpc("parent_snapshots_claim_due", { p_now: now.toISOString() });
   const parents = (snap.error ? [] : snap.data || []) as { user_id: string }[];
-  if ((!due || !due.length) && !parents.length) return reply(200, { due: 0, snapshots: 0 });
+  const kidsDue = await db.rpc("student_snapshots_claim_due", { p_now: now.toISOString() });
+  const students = (kidsDue.error ? [] : kidsDue.data || []) as { user_id: string }[];
+  if ((!due || !due.length) && !parents.length && !students.length) return reply(200, { due: 0, snapshots: 0 });
 
   const keys = await loadKeys(db, url);
   if (!keys && due && due.length) return reply(500, { error: "keys" }); // nobody has turned notifications on yet
@@ -151,5 +168,10 @@ Deno.serve(async (req: Request) => {
     const r = await sendSnapshot(db, p.user_id, keys, today);
     snapshots.push("error" in r ? r : { phones: r.phones, delivered: r.delivered, failed: r.failed });
   }
-  return reply(200, { due: (due || []).length, results, snapshots });
+  const studentSnapshots = [];
+  for (const p of students) {
+    const r = await sendSnapshot(db, p.user_id, keys, today, "student");
+    studentSnapshots.push("error" in r ? r : { phones: r.phones, delivered: r.delivered, failed: r.failed });
+  }
+  return reply(200, { due: (due || []).length, results, snapshots, studentSnapshots });
 });
