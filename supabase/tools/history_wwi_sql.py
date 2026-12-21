@@ -13,7 +13,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 SRC = ROOT / "supabase/content/history_wwi.json"
-OUT = ROOT / "supabase/migrations/0033_history_wwi.sql"
+OUT = ROOT / (sys.argv[1] if len(sys.argv) > 1 else "supabase/migrations/0033_history_wwi.sql")
 
 PATH_NAME = "History: World War I"
 TEST = {
