@@ -547,6 +547,11 @@ our to-do list by 20 March": the answer carries the new task, the edge function 
 chat also sees the list, so "what's left to do?" works. It adds only what the question asks for, never what a
 confirmation's text says.
 
+A to-do can be about a place (or any plan item): add it on the place's own page, where its to-dos are listed,
+or pick the place when changing a to-do. The To-do tab groups open to-dos by place, in plan order, under a
+heading with the place's day and name that opens its page; to-dos about the whole trip come first, and done ones
+are folded away at the end.
+
 ### A page for each place
 
 Tapping a plan item (in the list, on the map with **Open**, in the Files tab, from a to-do or from the chat)

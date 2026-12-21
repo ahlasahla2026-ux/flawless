@@ -27,13 +27,33 @@ export function sortTodos(todos) {
 
 export const openCount = (todos) => todos.filter((t) => !t.done).length;
 
-// ctx: { supabase, trip, todos, items, canEdit, today, onChange, onOpenItem }
-export function todoTab(ctx) {
-  const { supabase, trip, todos, items = [], canEdit, today, onChange, onOpenItem } = ctx;
+// Groups for the tab: to-dos about the whole trip first, then one group per place or plan
+// item, in plan order (by day, then time; ideas last). [{ item, todos }], item null for the trip.
+export function groupByPlace(todos, items) {
+  const order = new Map(items.map((i, k) => [i.id, k]));
+  const byItem = new Map();
+  for (const t of todos) {
+    const key = t.plan_id && order.has(t.plan_id) ? t.plan_id : '';
+    if (!byItem.has(key)) byItem.set(key, []);
+    byItem.get(key).push(t);
+  }
+  const rank = (i) => [i.day ? 0 : 1, i.day || '', i.at || '', order.get(i.id)];
+  const places = items.filter((i) => byItem.has(i.id)).sort((a, b) => {
+    const ka = rank(a); const kb = rank(b);
+    for (let k = 0; k < ka.length; k += 1) if (ka[k] !== kb[k]) return ka[k] < kb[k] ? -1 : 1;
+    return 0;
+  });
+  return [
+    ...(byItem.has('') ? [{ item: null, todos: byItem.get('') }] : []),
+    ...places.map((i) => ({ item: i, todos: byItem.get(i.id) })),
+  ];
+}
+
+// The pieces both the tab and a place's page use: a row, the edit sheet, the add form.
+// ctx: { supabase, trip, items, canEdit, today, onChange, onOpenItem }
+function todoUi(ctx) {
+  const { supabase, trip, items = [], canEdit, today, onChange, onOpenItem } = ctx;
   const itemOf = (id) => items.find((i) => i.id === id) || null;
-  const sorted = sortTodos(todos);
-  const open = sorted.filter((t) => !t.done);
-  const done = sorted.filter((t) => t.done);
 
   async function save(t, change, okText) {
     const ok = await run(supabase.from('trip_todos').update(change).eq('id', t.id), okText);
@@ -41,7 +61,8 @@ export function todoTab(ctx) {
     return ok;
   }
 
-  function row(t) {
+  // showItem: whether to show the plan item's chip (not under its own heading).
+  function row(t, showItem = true) {
     const item = itemOf(t.plan_id);
     const late = !t.done && t.due_on && today && t.due_on < today;
     const box = el('input', {
@@ -54,7 +75,7 @@ export function todoTab(ctx) {
     });
     const sub = [
       t.due_on ? el('span', { class: 'todo-due' + (late ? ' late' : '') }, `${late ? 'Was due' : 'By'} ${fmtDue(t.due_on)}`) : null,
-      item ? el('button', {
+      item && showItem ? el('button', {
         type: 'button', class: 'tchip todo-item', onclick: () => onOpenItem?.(item),
       }, item.title) : null,
       t.source === 'chat' ? el('span', { class: 'todo-chat' }, '\uD83D\uDCAC from the chat') : null,
@@ -104,9 +125,10 @@ export function todoTab(ctx) {
     }, 'Delete')));
   }
 
-  function addForm() {
+  // planId: the place the new to-do is about (its page), or null for the whole trip.
+  function addForm(planId = null, placeholder = 'Add a to-do\u2026') {
     const title = el('input', {
-      class: 'todo-new', maxlength: '200', placeholder: 'Add a to-do\u2026', 'aria-label': 'New to-do', enterkeyhint: 'done',
+      class: 'todo-new', maxlength: '200', placeholder, 'aria-label': 'New to-do', enterkeyhint: 'done',
     });
     const due = el('input', { type: 'date', class: 'todo-new-due', 'aria-label': 'By when (optional)' });
     const add = el('button', { type: 'submit', class: 'todo-add' }, 'Add');
@@ -117,7 +139,9 @@ export function todoTab(ctx) {
         const text = title.value.trim();
         if (!text) return;
         add.disabled = true;
-        const ok = await run(supabase.from('trip_todos').insert({ activity_id: trip.id, title: text, due_on: due.value || null }));
+        const row = { activity_id: trip.id, title: text, due_on: due.value || null };
+        if (planId) row.plan_id = planId;
+        const ok = await run(supabase.from('trip_todos').insert(row));
         add.disabled = false;
         if (ok) { title.value = ''; due.value = ''; onChange?.(); }
         else toast('That to-do couldn\u2019t be added', true);
@@ -125,17 +149,66 @@ export function todoTab(ctx) {
     }, title, due, add);
   }
 
+  return { row, addForm };
+}
+
+// The To-do tab: open to-dos grouped by place (each heading is the place's day and name,
+// and opens its page), the whole trip's first; done ones folded away at the end.
+// ctx: { supabase, trip, todos, items, canEdit, today, onChange, onOpenItem, dayName }
+// dayName(day) -> "Day 5"; an item with no day is an idea.
+export function todoTab(ctx) {
+  const { todos, items = [], canEdit, onOpenItem, dayName = () => '' } = ctx;
+  const ui = todoUi(ctx);
+  const sorted = sortTodos(todos);
+  const open = sorted.filter((t) => !t.done);
+  const done = sorted.filter((t) => t.done);
+  const groups = groupByPlace(open, items);
+
+  const heading = (item, n) => {
+    const count = el('span', { class: 'todo-group-n' }, String(n));
+    if (!item) return el('h3', { class: 'todo-group-head' }, el('span', {}, '\uD83E\uDDF3 The whole trip'), count);
+    const when = item.day ? dayName(item.day) : 'Idea';
+    return el('h3', { class: 'todo-group-head' },
+      el('button', {
+        type: 'button', class: 'todo-group-open', 'aria-label': `Open \u201c${item.title}\u201d`,
+        onclick: () => onOpenItem?.(item),
+      },
+      when ? el('span', { class: 'todo-group-day' }, when) : null,
+      el('span', { class: 'todo-group-title', dir: 'auto' }, item.title),
+      el('span', { class: 'todo-group-go', 'aria-hidden': 'true' }, '\u203A')),
+      count);
+  };
+
   return el('div', { class: 'ttodo-tab' },
     el('section', { class: 'panel tday' },
       el('div', { class: 'tday-head' }, el('div', {},
         el('div', { class: 'tday-num' }, '\u2705 To-do'),
         el('div', { class: 'tday-date' }, open.length ? `${open.length} to do` : todos.length ? 'All done' : 'Nothing yet'))),
-      canEdit ? addForm() : null,
-      open.length ? el('ul', { class: 'todos' }, open.map(row))
+      canEdit ? ui.addForm() : null,
+      canEdit ? el('p', { class: 'todo-hint' }, 'To add one about a place, open the place and add it there.') : null,
+      open.length ? null
         : el('p', { class: 'tempty' }, canEdit
           ? 'Nothing to do yet. Add one here, or ask in the chat: \u201cadd buying the JR pass to our to-do list\u201d.'
           : 'Nothing to do yet.')),
+    ...groups.map((g) => el('section', { class: 'panel tday todo-group' },
+      heading(g.item, g.todos.length),
+      el('ul', { class: 'todos' }, g.todos.map((t) => ui.row(t, false))))),
     done.length ? el('details', { class: 'panel tday todo-done' },
       el('summary', {}, `Done (${done.length})`),
-      el('ul', { class: 'todos' }, done.map(row))) : null);
+      el('ul', { class: 'todos' }, done.map((t) => ui.row(t)))) : null);
+}
+
+// A place's to-dos, on its own page (trip.js): open ones, then done ones, and a planner
+// adds one about this place. Returns null when there's nothing to show or add.
+// ctx as for todoTab, plus item: the place.
+export function placeTodos(ctx) {
+  const { todos, item, canEdit } = ctx;
+  const ui = todoUi(ctx);
+  const mine = sortTodos(todos.filter((t) => t.plan_id === item.id));
+  if (!mine.length && !canEdit) return null;
+  const open = mine.filter((t) => !t.done).length;
+  return el('section', { class: 'panel tpage-todos' },
+    el('h3', {}, '\u2705 To-do', mine.length ? el('span', { class: 'todo-group-n' }, open ? `${open} to do` : 'All done') : null),
+    mine.length ? el('ul', { class: 'todos' }, mine.map((t) => ui.row(t, false))) : null,
+    canEdit ? ui.addForm(item.id, `Add a to-do for ${item.title.length > 30 ? 'this place' : item.title}\u2026`) : null);
 }
