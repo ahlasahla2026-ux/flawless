@@ -1,4 +1,6 @@
-// Copied from mathly (github.com/wzender/mathly, mathly2/static/math-tex.js, commit e93dd6f), unchanged below this line.
+// Copied from mathly (github.com/wzender/mathly, mathly2/static/math-tex.js, commit e93dd6f). One addition (flawless):
+// math that is already TeX, like the written questions' $\frac{5}{x − 4}$, is drawn as TeX (rawTex) instead of
+// being shown as its plain text; everything else below is unchanged.
 /* Math as pictures. The content writes math as plain text between $…$ (math.js shows it as <span class="m">), e.g.
    "1/(2x) + x² ≥ √3". This file turns that text into TeX (a/b becomes a stacked fraction, √ a root, ² a raised
    exponent) and MathJax draws it as an SVG image in place of the text. The text stays as the picture's label, and
@@ -82,11 +84,29 @@ function toTex(src){
   try{ const tex=join(seq(null)); return tex||null; }catch{ return null; }
 }
 
+/* (flawless) math written in TeX, like "\frac{5}{x − 4}" or "x² − \frac{1}{2}": the bank's own signs
+   (− · ² ₁ ≠ …) are turned into TeX and the rest is kept as it is. MathJax refuses what it can't read,
+   and then the text shows as before. */
+function rawTex(src){
+  let out="";
+  for(const t of String(src).match(TOKEN)||[]){
+    if(SUP[t[0]]!==undefined) out+=`^{${[...t].map(c=>SUP[c]).join("")}}`;
+    else if(SUB[t[0]]!==undefined) out+=`_{${[...t].map(c=>SUB[c]).join("")}}`;
+    else if(t==="°") out+="^{\\circ}";
+    else if(t==="√") out+="\\sqrt ";
+    else if(t.length===1&&t.charCodeAt(0)>127&&OPS[t]!==undefined) out+=OPS[t];
+    else if(t==="%") out+="\\%";
+    else out+=t;
+  }
+  return out.replace(/\s+/g," ").trim()||null;
+}
+const isTex=text=>/\\[A-Za-z]/.test(text);
+
 /* drawing: each span.m once, the same picture reused for the same text */
 const cache=new Map();
 function picture(text){
   if(cache.has(text)) return cache.get(text);
-  const tex=toTex(text);
+  const tex=isTex(text)?rawTex(text):toTex(text);
   let svg=null;
   if(tex) try{
     const out=window.MathJax.tex2svg(tex.includes("\\frac")?`\\displaystyle ${tex}`:tex,{display:false}).querySelector("svg");
@@ -105,7 +125,7 @@ function render(scope=document.body){
     el.setAttribute("role","img"); el.setAttribute("aria-label",text); el.classList.add("m-img");
   }
 }
-globalThis.MathlyTex={toTex,render};
+globalThis.MathlyTex={toTex,rawTex,render};
 if(typeof document==="undefined") return;
 let queued=false;
 const watch=new MutationObserver(()=>{ if(queued) return; queued=true; queueMicrotask(()=>{ queued=false; render(); }); });
