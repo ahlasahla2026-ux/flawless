@@ -270,7 +270,7 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
         }
       },
     }) : null;
-    view.replaceChildren(el('div', { class: 'trip' + (bar ? ' with-ask' : '') },
+    view.replaceChildren(el('div', { class: 'trip trip-wide' + (bar ? ' with-ask' : '') + (showPeople || showFiles || showTodos ? '' : ' on-plan') },
       backButton(),
       hero(),
       filesOk || todosOk || !offline ? tabs() : null,
@@ -278,12 +278,16 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
         supabase, trip, todos, items, canEdit: canPlan, today,
         onChange: () => draw({ keepScroll: true }), onOpenItem: openItem, dayName: dayLabel,
       })] : [
-        loosePanel,
-        mapSection,
-        days.length || ideasPanel ? null
-          : el('p', { class: 'empty' }, 'Nothing planned yet.'),
-        ...dayPanels,
-        ideasPanel]),
+        // The plan: on a phone one column (not placed yet, map, days); on a wide screen
+        // the days on the left and the map on the right, staying in view (styles.css).
+        el('div', { class: 'tsplit' + (mapSection ? '' : ' no-map') },
+          mapSection ? el('div', { class: 'tside' }, mapSection) : null,
+          el('div', { class: 'tlist' },
+            loosePanel,
+            days.length || ideasPanel ? null
+              : el('p', { class: 'empty' }, 'Nothing planned yet.'),
+            ...dayPanels,
+            ideasPanel))]),
       bar));
     window.scrollTo(0, restoreY != null ? restoreY : keepScroll ? scrollY : 0);
     if (!offline && filesOk) keepOffline(items);
@@ -436,6 +440,7 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
       filesOf: (id) => fileCount(id),
       onOpenFiles: filesOk ? (item) => itemView(days, item) : null,
       onOpenItem: (item) => itemView(days, item),
+      onSelect: showRow,
     })
       .then((ctl) => {
         if (seq !== drawSeq) { ctl.remove(); return; }
@@ -448,6 +453,21 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
     return section;
   }
 
+  // The map stands beside the list (styles.css, same width).
+  function wideScreen() {
+    return typeof window.matchMedia === 'function' && window.matchMedia('(min-width: 1024px)').matches;
+  }
+
+  // A pin tapped on the map beside the list: bring its row into view and mark it.
+  function showRow(id) {
+    if (!wideScreen()) return;
+    const row = view.querySelector(`.titem[data-item="${CSS.escape(id)}"]`);
+    if (!row) return;
+    view.querySelectorAll('.titem.hot').forEach((r) => r.classList.remove('hot'));
+    row.classList.add('hot');
+    row.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
   function focusOnMap(stop) {
     if (!mapCtl || !mapSection) return;
     // Show every day again when the map is on another day than this stop's.
@@ -455,14 +475,14 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
       dayFilter = null;
       refreshMap();
     }
-    mapSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (!wideScreen()) mapSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
     mapCtl.focus(stop.item.id);
   }
 
   // Admins: the next tap on the map is where this item is.
   function movePin(item) {
     if (!mapCtl || !mapSection) { toast('The map isn\u2019t ready yet', true); return; }
-    mapSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (!wideScreen()) mapSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
     const banner = el('div', { class: 'tmap-pick', role: 'status' },
       el('span', {}, `Tap the map where \u201c${item.title}\u201d is`),
       el('button', { type: 'button', class: 'secondary small', onclick: () => { cancel(); banner.remove(); } }, 'Cancel'));
@@ -512,7 +532,9 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
 
   function hero() {
     const when = tripWhen(trip);
-    return el('section', { class: 'trip-hero' },
+    // Two groups: on a phone they read as one column (display: contents); on a wide
+    // screen the details sit left and the buttons right, as one slim band.
+    return el('section', { class: 'trip-hero' }, el('div', { class: 'thero-info' },
       el('div', { class: 'thero-top' },
         el('span', { class: 'thero-icon', 'aria-hidden': 'true' }, '\u2708\uFE0F'),
         when ? el('span', { class: `tpill ${when.state}` }, when.text) : null),
@@ -523,7 +545,8 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
       trip.notes ? el('p', { class: 'thero-notes' }, trip.notes) : null,
       offline ? el('p', { class: 'thero-saved' },
         `Offline copy from ${new Date(offline.saved_at).toLocaleString()}`) : null,
-      !offline && filesOk ? (savedNote = el('p', { class: 'thero-saved' }, savedText)) : null,
+      !offline && filesOk ? (savedNote = el('p', { class: 'thero-saved' }, savedText)) : null),
+    el('div', { class: 'thero-actions' },
       offline ? null : el('button', {
         type: 'button', class: 'thero-translate',
         onclick: () => {
@@ -548,7 +571,7 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
       }, '\uD83D\uDCF1 Share to this trip from your phone') : null,
       canPlan ? el('button', { type: 'button', class: 'secondary small thero-edit', onclick: editTrip }, 'Edit trip') : null,
       canPlan ? el('button', { type: 'button', class: 'secondary small thero-cost', onclick: () => openCosts(supabase, trip) },
-        '\uD83D\uDCB0 Usage and cost') : null);
+        '\uD83D\uDCB0 Usage and cost') : null));
   }
 
   function itemRow(i, days, stop) {
@@ -575,8 +598,11 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
     ];
     // Anyone taps an item to open its page: where it is, its links and its files.
     const open = () => itemView(days, i);
+    // On a wide screen the map is beside the list: pointing at a row lights up its pin.
+    const hot = (on) => { if (stop && mapCtl?.highlight) mapCtl.highlight(on ? i.id : null); };
     return el('li', {
-      class: 'titem tap', tabindex: '0', role: 'button', onclick: open,
+      class: 'titem tap', tabindex: '0', role: 'button', onclick: open, 'data-item': i.id,
+      onmouseenter: () => hot(true), onmouseleave: () => hot(false), onfocus: () => hot(true), onblur: () => hot(false),
       onkeydown: (e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); open(); } },
     }, ...content);
   }
