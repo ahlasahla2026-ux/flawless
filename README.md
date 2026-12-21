@@ -334,8 +334,9 @@ as reminders, so a phone with reminders on gets it too) and **לשלוח לי א
 it, at most once a minute, and shows its text.
 
 How it's sent (`supabase/migrations/0035_parent_snapshot.sql`, `supabase/functions/send-reminders/snapshot.ts`,
-`snapshot-card.js`): on the same 5-minute run as reminders, the first call between 07:00 and 08:00 claims each
-parent's snapshot for the day and sends it to their phones. A parent with no phone turned on gets nothing.
+`snapshot-card.js`): on the same scheduled run as reminders, the first call between 07:00 and 10:00 claims each
+parent's snapshot for the day and sends it to their phones (0036 widened this from one hour: GitHub runs the
+schedule only about once an hour). A parent with no phone turned on gets nothing.
 
 ## Live translator
 
