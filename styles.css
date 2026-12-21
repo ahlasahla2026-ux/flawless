@@ -800,3 +800,4 @@ ul.mini li:first-child { border-top: 0; }
 .tlink-del { flex: none; }
 .tpage .fshow { margin-bottom: 12px; }
 .tpage-files .flist { margin-bottom: 8px; }
+.tag .ver { font-size: .85em; }
