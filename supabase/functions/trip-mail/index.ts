@@ -25,12 +25,18 @@
 // token. Someone who may open the trip (public.trip_mail_reread_data) gets the
 // email read once more from its stored text and PDFs (public.trip_mail_place).
 //
+// Shared from the phone: { action: "share", trip_id, Subject, TextBody, Attachments } from
+// the app, with the signed-in person's token, when they share a PDF, a picture or some text
+// into flawless from another app (manifest share_target, sw.js, share.js). Only a planner on
+// that trip (public.can_plan_trip, asked as that person) may; it's then read and kept
+// exactly like an emailed confirmation.
+//
 // Deployed with verify_jwt off: the key is the password. No secrets to set:
 // SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided by Supabase.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { extractText, getDocumentProxy } from "npm:unpdf@3.1.0";
-import { type Attachment, cleanSubject, htmlToText, pickAttachments, readConfirmation } from "./parse.ts";
+import { type Attachment, cleanSubject, htmlToText, type Item, pickAttachments, readConfirmation } from "./parse.ts";
 
 const BUCKET = "trip-files";
 const MAX_BODY = 40 * 1024 * 1024;
@@ -116,36 +122,12 @@ const EXT: Record<string, string> = {
   "image/heic": "heic", "image/heif": "heif", "text/plain": "txt",
 };
 
-Deno.serve(async (req: Request) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
-  if (req.method !== "POST") return reply(405, { error: "post_only" });
-  const key = new URL(req.url).searchParams.get("key") || "";
-  const size = Number(req.headers.get("content-length") || 0);
-  if (size > MAX_BODY) return reply(413, { error: "too_big" });
-
-  let mail: Record<string, unknown>;
-  try {
-    mail = await req.json();
-  } catch {
-    return reply(400, { error: "not_json" });
-  }
-  if (!key && mail.action === "reread") return reread(req, String(mail.mail_id || ""));
-  if (key.length < 32 || key.length > 128) return reply(401, { error: "bad_key" });
-
-  const db = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"), {
-    auth: { persistSession: false },
-  });
-  const sender = senderOf(mail);
-  const { data: trip, error: lookupError } = await db.rpc("trip_mail_lookup", { p_key: key, p_sender: sender });
-  if (lookupError) return reply(500, { error: "lookup_failed" });
-  if (!trip) return reply(401, { error: "bad_key" });
-
-  // Labelled in the family's own Gmail: they chose it. Otherwise the sender must be on the trip.
-  const labelled = mail.Via === "gmail-script" && mail.Labeled === true;
-  if (!trip.sender_ok && !labelled) {
-    return reply(202, { ignored: "sender_not_on_trip" });
-  }
-
+// Read one confirmation (Postmark's shape), keep its files and record it on the trip.
+async function ingest(
+  // deno-lint-ignore no-explicit-any
+  db: any, trip: { id: string; starts_on?: string | null; ends_on?: string | null }, items: Item[],
+  sender: string, mail: Record<string, unknown>,
+) {
   const subject = cleanSubject(String(mail.Subject || "")).slice(0, 300) || "(no subject)";
   const text = (String(mail.TextBody || "").trim() || htmlToText(String(mail.HtmlBody || ""))).slice(0, MAX_TEXT);
 
@@ -170,7 +152,7 @@ Deno.serve(async (req: Request) => {
     ...kept,
   ];
   const pdfs = kept.filter((k) => k.mime === "application/pdf").map((k) => k.bytes);
-  const reading = readConfirmation({ subject, text: await textToRead(text, pdfs) }, trip, trip.items || []);
+  const reading = readConfirmation({ subject, text: await textToRead(text, pdfs) }, trip, items);
 
   const saved: { path: string; name: string; mime: string; size: number; show_as: string }[] = [];
   for (const f of files) {
@@ -194,11 +176,65 @@ Deno.serve(async (req: Request) => {
     return reply(500, { error: "save_failed" });
   }
 
-  const item = (trip.items || []).find((i: { id: string }) => i.id === reading.plan_id);
+  const item = items.find((i) => i.id === reading.plan_id);
   return reply(200, {
     ok: true,
     kind: reading.kind,
     placed_on: item ? item.title : null,
     files: saved.length,
   });
+}
+
+async function share(req: Request, mail: Record<string, unknown>) {
+  const auth = req.headers.get("Authorization") || "";
+  const tripId = String(mail.trip_id || "");
+  if (!/^Bearer\s+\S+/.test(auth) || !/^[0-9a-f-]{36}$/.test(tripId)) return reply(401, { error: "sign_in" });
+  const asUser = createClient(env("SUPABASE_URL"), env("SUPABASE_ANON_KEY"), {
+    auth: { persistSession: false }, global: { headers: { Authorization: auth } },
+  });
+  const { data: who } = await asUser.auth.getUser(auth.replace(/^Bearer\s+/, ""));
+  if (!who?.user) return reply(401, { error: "sign_in" });
+  const { data: may } = await asUser.rpc("can_plan_trip", { p_trip: tripId });
+  if (may !== true) return reply(403, { error: "not_planner" });
+
+  const db = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"), { auth: { persistSession: false } });
+  const { data: trip } = await db.from("activities").select("id, starts_on, ends_on").eq("id", tripId).eq("type", "trip").maybeSingle();
+  if (!trip) return reply(404, { error: "not_found" });
+  const { data: items } = await db.from("trip_plan").select("id, day, at, title, place").eq("activity_id", tripId);
+  const sender = String(who.user.email || "").toLowerCase();
+  return ingest(db, trip, (items || []) as Item[], sender, { ...mail, From: sender });
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  if (req.method !== "POST") return reply(405, { error: "post_only" });
+  const key = new URL(req.url).searchParams.get("key") || "";
+  const size = Number(req.headers.get("content-length") || 0);
+  if (size > MAX_BODY) return reply(413, { error: "too_big" });
+
+  let mail: Record<string, unknown>;
+  try {
+    mail = await req.json();
+  } catch {
+    return reply(400, { error: "not_json" });
+  }
+  if (!key && mail.action === "reread") return reread(req, String(mail.mail_id || ""));
+  if (!key && mail.action === "share") return share(req, mail);
+  if (key.length < 32 || key.length > 128) return reply(401, { error: "bad_key" });
+
+  const db = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"), {
+    auth: { persistSession: false },
+  });
+  const sender = senderOf(mail);
+  const { data: trip, error: lookupError } = await db.rpc("trip_mail_lookup", { p_key: key, p_sender: sender });
+  if (lookupError) return reply(500, { error: "lookup_failed" });
+  if (!trip) return reply(401, { error: "bad_key" });
+
+  // Labelled in the family's own Gmail: they chose it. Otherwise the sender must be on the trip.
+  const labelled = mail.Via === "gmail-script" && mail.Labeled === true;
+  if (!trip.sender_ok && !labelled) {
+    return reply(202, { ignored: "sender_not_on_trip" });
+  }
+
+  return ingest(db, trip, trip.items || [], sender, mail);
 });

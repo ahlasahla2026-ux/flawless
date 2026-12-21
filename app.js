@@ -10,6 +10,8 @@ import { renderAdmin } from './admin.js';
 import { startWatching, stopWatching } from './phone.js';
 import { offlineTrips, offlineTrip, clearOffline } from './trip-files.js';
 import { openTrip } from './trip.js';
+import { takeShared, offerShared } from './share.js';
+import { typeOf } from './activities.js';
 
 // The Supabase URL and public anon key come from Vercel environment
 // variables, served by the small function in api/config.js. Nothing secret
@@ -148,6 +150,19 @@ if (!config && (!navigator.onLine || loaded === 'unreachable')) {
     // Parent tab (the admin's School tab).
     const go = new URLSearchParams(window.location.search).get('go');
     if (go) history.replaceState(null, '', window.location.pathname);
+    // Something shared into flawless from another app (share.js): ask which trip it's for,
+    // once the screen below is drawn.
+    if (new URLSearchParams(window.location.search).has('shared')) history.replaceState(null, '', window.location.pathname);
+    if (me.is_admin || me.status === 'approved') {
+      setTimeout(async () => {
+        const shared = await takeShared().catch(() => null);
+        if (!shared || !isCurrent()) return;
+        offerShared(supabase, shared, {
+          me,
+          openTrip: (a) => typeOf(a).open(view, supabase, a, { onBack: showApp, isAdmin: !!me.is_admin }),
+        });
+      }, 300);
+    }
     if (me.is_admin) return renderAdmin(view, supabase, me, isCurrent, go === 'today' ? 'today' : go === 'parent' ? 'school' : null);
     if (me.status === 'approved') return renderMemberHome(view, supabase, isCurrent, go === 'parent' ? 'parent' : 'home');
     if (me.status === 'pending') return renderPending(view, supabase, me, showApp);

@@ -17,9 +17,12 @@
 // - A trip's tickets, QR codes and plan are kept for offline use by trip-files.js
 //   itself, in its own cache "trip-offline" (not touched here, and not cleared on a
 //   new version); the trip opens from it when there is no connection.
+// - Something shared into flawless from another app (Android's share sheet) arrives as
+//   a POST to /share-target: it's kept in the cache "share-inbox" (not cleared on a new
+//   version) until the app asks which trip it's for (share.js).
 // - It also shows phone notifications (score changes, reminders) sent by the edge
 //   functions notify-score and send-reminders, and opens the app when one is tapped.
-const CACHE = 'flawless-v26';
+const CACHE = 'flawless-v27';
 
 // The app shell, saved at install time so the app opens offline.
 const SHELL = [
@@ -40,6 +43,7 @@ const SHELL = [
   '/trip-people.js',
   '/phrasebook.js',
   '/phrases-ja.js',
+  '/share.js',
   '/places.js',
   '/tripmap.js',
   '/mapstyle.js',
@@ -97,8 +101,13 @@ function isPinnedLibrary(url) {
 
 self.addEventListener('fetch', (event) => {
   const req = event.request;
-  if (req.method !== 'GET') return;
   const url = new URL(req.url);
+  // Something shared into flawless from another app (manifest share_target).
+  if (req.method === 'POST' && url.origin === self.location.origin && url.pathname === '/share-target') {
+    event.respondWith(receiveShare(req));
+    return;
+  }
+  if (req.method !== 'GET') return;
 
   if (url.origin === self.location.origin) {
     if (url.pathname.startsWith('/api/')) return; // settings: always live
@@ -110,6 +119,31 @@ self.addEventListener('fetch', (event) => {
   }
   // Anything else (Supabase, Google, maps) is left to the browser as usual.
 });
+
+// Keep what was shared (its files, title, text and link) in the cache "share-inbox" for the
+// app (share.js), which asks which trip it's for, then open the app. Nothing is sent anywhere here.
+const INBOX = 'share-inbox';
+async function receiveShare(req) {
+  try {
+    const form = await req.formData();
+    const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    const cache = await caches.open(INBOX);
+    const files = form.getAll('files').filter((f) => f && typeof f === 'object' && 'size' in f && f.size > 0).slice(0, 10);
+    for (let i = 0; i < files.length; i += 1) {
+      const f = files[i];
+      await cache.put(`/__share/${id}/${i}`, new Response(f, {
+        headers: { 'content-type': f.type || 'application/octet-stream', 'x-name': encodeURIComponent(f.name || '') },
+      }));
+    }
+    const text = (name) => String(form.get(name) || '').slice(0, 20000);
+    await cache.put(`/__share/${id}/meta`, new Response(JSON.stringify({
+      at: Date.now(), title: text('title'), text: text('text'), url: text('url'), count: files.length,
+    }), { headers: { 'content-type': 'application/json' } }));
+  } catch {
+    // Nothing kept: the app just opens.
+  }
+  return Response.redirect('/?shared=1', 303);
+}
 
 async function networkFirst(req, url) {
   const cache = await caches.open(CACHE);

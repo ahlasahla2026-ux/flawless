@@ -521,6 +521,25 @@ or none fits, the email waits at the top of the trip as **Not placed yet**, wher
 
 Placing emails stays rule-based. Claude is used only in the chat below, when someone asks.
 
+## Share into a trip (Android)
+
+Once flawless is installed on an Android phone (Chrome → Install app), it shows up in
+the phone's Share menu. Share a PDF, a picture or some text to **flawless**, pick the
+trip, and it's added just as if the confirmation had been emailed in: the same rules
+read it, place it on the right item (or under "Not placed yet") and keep the file.
+
+- Gmail on Android can't share a whole email. Open the attachment (the PDF or picture)
+  and share that, or select the text and share it.
+- Only a trip's planners (and the admin) can add this way. The `trip-mail` function's
+  `share` action checks the signed-in person with `can_plan_trip` before anything is saved.
+- How it works: `manifest.webmanifest` has a `share_target` that posts to
+  `/share-target`; `sw.js` keeps what was shared for a moment in the `share-inbox`
+  cache and opens `/?shared=1`; `share.js` asks which trip and sends it to `trip-mail`.
+- After this change reaches a phone, Chrome may take a while to update the installed
+  app. If flawless isn't in the Share menu, remove it from the home screen and install
+  it again.
+- iPhone doesn't let web apps receive shares.
+
 ## Ask about the trip
 
 A planner sees a chat box at the bottom of the trip: **Ask about the trip…** (`trip-ask.js`), for example "when do

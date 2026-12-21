@@ -812,3 +812,8 @@ ul.mini li:first-child { border-top: 0; }
 .todo-group-go { color: var(--muted); margin-inline-start: auto; }
 .todo-group-n { flex: none; padding: 1px 8px; border-radius: 999px; background: var(--line); font-size: .78rem; font-weight: 600; margin-inline-start: 6px; }
 .tpage-todos .todo-form { margin-top: 8px; }
+/* Share into a trip (share.js) */
+.share-what { list-style: none; margin: 0 0 10px; padding: 0; }
+.share-what li { padding: 6px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.share-text { color: var(--muted); font-size: .9rem; }
+.share-trip { margin-top: 8px; }
