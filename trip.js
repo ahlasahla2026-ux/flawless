@@ -98,6 +98,8 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
   let peopleCtl = null;      // the People tab (trip-people.js) while it's on screen
   let pageId = null;         // the plan item shown as its own page, or null for the trip
   let listY = 0;             // where the trip's list was scrolled when a page opened
+  let tripRoot = null;       // what's on screen for this trip (to know when it has left)
+  let focusRow = null;       // the row to put the keyboard back on when a place closes
   let hasLinks = true;       // before 0041 ran, plan items have no links
   const stopPeople = () => { if (peopleCtl) { peopleCtl.stop(); peopleCtl = null; } };
   if (!offline && supabase) resumeSharing(supabase, trip);
@@ -162,13 +164,14 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
     return Array.isArray(plan) ? plan : [];
   }
 
-  async function draw({ keepScroll = false, restoreY = null } = {}) {
+  // cached: draw from what's already loaded (opening or closing a place beside the list).
+  async function draw({ keepScroll = false, restoreY = null, cached = false } = {}) {
     const seq = ++drawSeq;
     const scrollY = window.scrollY;
     if (mapCtl) { mapCtl.remove(); mapCtl = null; }
     stopPeople();
     if (!keepScroll) view.replaceChildren(el('p', { class: 'muted center' }, 'Loading\u2026'));
-    const items = await load();
+    const items = cached && planItems ? planItems : await load();
     if (seq !== drawSeq) return;
     if (!items) {
       view.replaceChildren(backButton(), el('p', { class: 'empty' }, 'This trip couldn\u2019t be loaded.'));
@@ -180,8 +183,13 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
     const days = tripDays(trip, items);
     const pageItem = pageId ? items.find((i) => i.id === pageId) : null;
     if (pageId && !pageItem) pageId = null; // deleted meanwhile: back to the trip
-    if (pageItem) {
-      view.replaceChildren(itemPage(seq, days, items, pageItem));
+    // On a wide screen a place opens beside the list (in the map's place); on a phone
+    // it's a page of its own.
+    const wideNow = wideScreen();
+    const paneItem = pageItem && wideNow && tab === 'plan' ? pageItem : null;
+    if (pageItem && wideNow && !paneItem) pageId = null; // another tab on a wide screen: the place closes
+    if (pageItem && !wideNow) {
+      view.replaceChildren(tripRoot = itemPage(seq, days, items, pageItem));
       window.scrollTo(0, keepScroll ? scrollY : 0);
       if (!offline && filesOk) keepOffline(items);
       return;
@@ -251,7 +259,8 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
     const showPeople = !offline && tab === 'people';
     if (showPeople) peopleCtl = peopleTab({ supabase, trip });
     const openItem = (i) => itemView(days, i);
-    mapSection = hasPlaces && !showFiles && !showTodos && !showPeople ? mapPanel(seq, days, stops, missing) : null;
+    const pane = paneItem ? itemPage(seq, days, items, paneItem, { pane: true }) : null;
+    if (!pane) mapSection = hasPlaces && !showFiles && !showTodos && !showPeople ? mapPanel(seq, days, stops, missing) : null;
     // A planner's chat box at the bottom: ask about the trip, and + to add photos,
     // camera shots or files (under "Not placed yet"; an item's own sheet adds straight to it).
     const bar = canPlan ? askBar({
@@ -270,7 +279,7 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
         }
       },
     }) : null;
-    view.replaceChildren(el('div', { class: 'trip trip-wide' + (bar ? ' with-ask' : '') + (showPeople || showFiles || showTodos ? '' : ' on-plan') },
+    view.replaceChildren(tripRoot = el('div', { class: 'trip trip-wide' + (bar ? ' with-ask' : '') + (showPeople || showFiles || showTodos ? '' : ' on-plan') },
       backButton(),
       hero(),
       filesOk || todosOk || !offline ? tabs() : null,
@@ -280,8 +289,8 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
       })] : [
         // The plan: on a phone one column (not placed yet, map, days); on a wide screen
         // the days on the left and the map on the right, staying in view (styles.css).
-        el('div', { class: 'tsplit' + (mapSection ? '' : ' no-map') },
-          mapSection ? el('div', { class: 'tside' }, mapSection) : null,
+        el('div', { class: 'tsplit' + (pane || mapSection ? '' : ' no-map') + (pane ? ' with-pane' : '') },
+          pane || mapSection ? el('div', { class: 'tside' }, pane || mapSection) : null,
           el('div', { class: 'tlist' },
             loosePanel,
             days.length || ideasPanel ? null
@@ -290,6 +299,11 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
             ideasPanel))]),
       bar));
     window.scrollTo(0, restoreY != null ? restoreY : keepScroll ? scrollY : 0);
+    if (pane) pane.querySelector('h2')?.focus({ preventScroll: true });
+    else if (focusRow) {
+      rowOf(focusRow)?.focus({ preventScroll: true });
+    }
+    focusRow = null;
     if (!offline && filesOk) keepOffline(items);
   }
 
@@ -458,10 +472,15 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
     return typeof window.matchMedia === 'function' && window.matchMedia('(min-width: 1024px)').matches;
   }
 
+  // An item's row in the list (ids are uuids, compared as text, not put in a selector).
+  function rowOf(id) {
+    return [...view.querySelectorAll('.titem[data-item]')].find((r) => r.dataset.item === id) || null;
+  }
+
   // A pin tapped on the map beside the list: bring its row into view and mark it.
   function showRow(id) {
     if (!wideScreen()) return;
-    const row = view.querySelector(`.titem[data-item="${CSS.escape(id)}"]`);
+    const row = rowOf(id);
     if (!row) return;
     view.querySelectorAll('.titem.hot').forEach((r) => r.classList.remove('hot'));
     row.classList.add('hot');
@@ -527,7 +546,7 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
   }
 
   function backButton() {
-    return el('button', { type: 'button', class: 'secondary small back', onclick: () => { stopPeople(); onBack(); } }, '\u2190 Back');
+    return el('button', { type: 'button', class: 'secondary small back', onclick: () => { stopPeople(); stopListening(); onBack(); } }, '\u2190 Back');
   }
 
   function hero() {
@@ -601,7 +620,8 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
     // On a wide screen the map is beside the list: pointing at a row lights up its pin.
     const hot = (on) => { if (stop && mapCtl?.highlight) mapCtl.highlight(on ? i.id : null); };
     return el('li', {
-      class: 'titem tap', tabindex: '0', role: 'button', onclick: open, 'data-item': i.id,
+      class: 'titem tap' + (pageId === i.id ? ' hot' : ''), tabindex: '0', role: 'button', onclick: open, 'data-item': i.id,
+      'aria-current': pageId === i.id ? 'true' : null,
       onmouseenter: () => hot(true), onmouseleave: () => hot(false), onfocus: () => hot(true), onblur: () => hot(false),
       onkeydown: (e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); open(); } },
     }, ...content);
@@ -634,20 +654,61 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
   }
 
   // Open one plan item as its own page (from the list, the map, the Files tab, the chat).
+  // The browser's (and Android's) Back closes the place: opening one adds a step to the
+  // history, with no change to the address.
   function itemView(days, i) {
-    if (!pageId) listY = window.scrollY;
+    const wide = wideScreen();
+    if (!pageId) {
+      listY = window.scrollY;
+      window.history.pushState({ ...(window.history.state || {}), tripItem: i.id }, '');
+    } else {
+      window.history.replaceState({ ...(window.history.state || {}), tripItem: i.id }, '');
+    }
     pageId = i.id;
-    draw();
+    if (wide) {
+      tab = 'plan';
+      draw({ keepScroll: true, cached: true });
+    } else {
+      draw();
+    }
   }
   function closePage() {
-    pageId = null;
-    draw({ restoreY: listY });
+    if (window.history.state?.tripItem) { window.history.back(); return; } // popstate closes it
+    closeNow();
   }
+  function closeNow() {
+    if (!pageId) return;
+    const wasOpen = pageId;
+    pageId = null;
+    if (wideScreen()) {
+      focusRow = wasOpen;
+      draw({ keepScroll: true, cached: true });
+    } else {
+      draw({ restoreY: listY });
+    }
+  }
+  // Back pressed while a place is open; and a window crossing the wide-screen width.
+  function onPop() {
+    if (!tripRoot || !tripRoot.isConnected) { stopListening(); return; }
+    if (pageId && window.history.state?.tripItem !== pageId) closeNow();
+  }
+  const wideQuery = typeof window.matchMedia === 'function' ? window.matchMedia('(min-width: 1024px)') : null;
+  function onWidth() {
+    if (!tripRoot || !tripRoot.isConnected) { stopListening(); return; }
+    if (pageId) draw({ keepScroll: true, cached: true });
+  }
+  function stopListening() {
+    window.removeEventListener('popstate', onPop);
+    wideQuery?.removeEventListener?.('change', onWidth);
+  }
+  window.addEventListener('popstate', onPop);
+  wideQuery?.addEventListener?.('change', onWidth);
 
   // One place or plan item as a page: when, where (a small map, directions), its links
   // (the place's website, a booking page), tickets, files and photos, and notes.
   // Everyone on the trip sees it; a planner adds links and files and edits it here.
-  function itemPage(seq, days, items, i) {
+  // pane: shown beside the list on a wide screen (a Close button instead of back).
+  function itemPage(seq, days, items, i, { pane = false } = {}) {
     const mine = filesOk ? files.filter((f) => f.plan_id === i.id) : [];
     const passes = mine.filter(isPass);
     const ctx = fileCtx(i.id, i.title, items);
@@ -677,11 +738,16 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
       }
     }
 
-    return el('div', { class: 'trip tpage' },
-      el('button', { type: 'button', class: 'secondary small back', onclick: closePage }, `\u2190 ${trip.name}`),
+    return el('div', {
+      class: pane ? 'tpage tpane' : 'trip tpage',
+      ...(pane ? { role: 'region', 'aria-label': i.title, onkeydown: (e) => { if (e.key === 'Escape') { e.stopPropagation(); closePage(); } } } : {}),
+    },
+      pane
+        ? el('button', { type: 'button', class: 'secondary small back tpane-close', onclick: closePage, 'aria-label': `Close \u201c${i.title}\u201d` }, '\u00D7 Close')
+        : el('button', { type: 'button', class: 'secondary small back', onclick: closePage }, `\u2190 ${trip.name}`),
       el('section', { class: 'panel tpage-head' },
         el('div', { class: 'tpage-when' }, when),
-        el('h2', {}, i.title)),
+        el('h2', { tabindex: '-1' }, i.title)),
       passes.length ? el('button', {
         type: 'button', class: 'fshow', onclick: () => showPasses(supabase, passes, 0, i.title),
       }, `\uD83C\uDFAB Show ${passes.length === 1 ? 'the ticket' : `the ${passes.length} tickets`} full screen`) : null,
