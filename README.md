@@ -345,6 +345,11 @@ about their own paths only (0037): praise for yesterday's practice (a day withou
 חדשה"), today's step as a small goal, and a word for the next test; no readiness numbers. Tapping it opens their
 home screen, where **☀️ הודעת בוקר** turns notifications on for the phone and sends one right away to try it.
 
+**📋 תמונת מצב: אתמול והיום** on a student's home screen opens a screen to go over together (say, with a parent
+in the evening, before studying): per path, nearest test first, what they did yesterday (minutes, questions,
+yesterday's plan step and written question) and today's step with what's done of it so far (0038, `my_snapshot`,
+`student-snapshot.js`). Same encouraging tone, no readiness numbers.
+
 ## Live translator
 
 On a trip, **🗣️ Live translator** opens a screen where one phone listens to whoever is speaking (a guide, a
