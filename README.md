@@ -346,6 +346,14 @@ closed questions solved (multiple choice, in practice and in handed-in tests) an
 questions solved (written answers whose check came back that day) with their average grade, and the minutes
 (`supabase/migrations/0039_parent_yesterday.sql`, `learn.day_summary`, `school.js`).
 
+### A notification for every open question
+
+Each time a student's open (written) answer comes back checked, every parent on that learning path gets a
+notification with the grade ("📝 שאלה פתוחה של ירדן נבדקה", the path, "ציון 85/100", and the lesson; a second
+or third try says so and replaces the earlier one). Tapping it opens the Parent tab. It goes to the same phones
+as the morning snapshot, sent by `check-written` right after it stores the check, without delaying the
+student's result (`supabase/migrations/0040_written_parent_alert.sql`, `supabase/functions/check-written/alert.ts`).
+
 ### Morning message for students
 
 The same run sends each student (anyone who is a **student** on a learning path) a short, encouraging message
