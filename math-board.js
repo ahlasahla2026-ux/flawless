@@ -1,5 +1,6 @@
 // Copied from mathly (github.com/wzender/mathly, mathly2/static/math-board.js, commit e93dd6f). One change: the board's
-// copy of the question also reads flawless's question text (.qtext). Its styles are in board.css.
+// copy of the question also reads flawless's question text (.qtext), and on a desktop screen the board starts on (it
+// stays off once the student turns it off; in mathly it starts off). Its styles are in board.css.
 /* Mathly's sketch board. On a desktop screen it sits beside the exercise (the student turns it on from the sheet's
    header; this browser remembers the choice). On a phone or a tablet it opens full screen over the exercise, from
    the same button, and closes back to the question. Used by a skill's exercise, the practice exam, the unit quiz,
@@ -24,7 +25,7 @@
    A sheet can let the board hand in a question's answer (the unit quiz): the sketch becomes a picture. */
 (()=>{
 const PREF="mathly.board";
-const isOn=()=>{ try{ return localStorage.getItem(PREF)==="on"; }catch{ return false; } };
+const isOn=()=>{ try{ return localStorage.getItem(PREF)!=="off"; }catch{ return true; } };
 const setOn=on=>{ try{ localStorage.setItem(PREF,on?"on":"off"); }catch{} };
 
 const INKS=[["#1B2140","שחור"],["#2563D9","כחול"],["#D3455B","אדום"]];

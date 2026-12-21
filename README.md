@@ -103,7 +103,10 @@ After signing in:
 - `board.js` puts mathly's sketch board on a Math question (practice, the review list, practice tests and
   simulations): beside the question on a desktop screen with a mouse or a pen, full screen on a phone or a tablet.
   The board is mathly's own (`math-board.js`, `board-math.js`, `board.css`, and MathLive in `vendor/mathlive`, MIT),
-  copied with two small changes noted at the top of each file. Nothing drawn on it is sent anywhere.
+  copied with small changes noted at the top of each file. On a desktop screen the board starts on. On a Math
+  written question its send button hands the board in as the answer's picture, checked like a photo; otherwise
+  nothing drawn on it is sent anywhere. `tests/board-preview.html` shows these screens with sample questions and
+  no sign-in, to check the layout at a real desktop width.
 - `phone.js` takes the photo of a written answer on the phone: the computer shows a 4-digit code, the phone (signed in
   to the same account) shows the same code and a camera button, and the photo goes straight to the AI check.
 - `testplan.js` gets a learner ready for a test, the mathly way: the admin sets the test date and its lessons,

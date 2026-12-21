@@ -129,6 +129,8 @@ dialog.sheet::backdrop { background: rgba(0,0,0,.45); }
 .learn .rounddots .dot.wrong { background: var(--bad); }
 .learn .qtext { font-size: 1.12rem; line-height: 1.7; white-space: pre-line; margin: 6px 0 12px; overflow-wrap: anywhere; }
 .learn .qtext.small { font-size: .98rem; margin: 0 0 6px; }
+/* a formula drawn as a picture (math-tex.js): room above and below, so stacked fractions on following lines don't touch */
+.learn .m-img { display: inline-block; margin: .3em 0; }
 .learn .choices { display: grid; gap: 10px; margin-top: 8px; }
 .learn button.choice { background: var(--card); color: var(--fg); border: 1.5px solid var(--line); font-weight: 500;
                        font-size: 1.05rem; text-align: center; min-height: 52px; }

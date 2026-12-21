@@ -53,12 +53,13 @@ export function openPath(view, supabase, pathId, onBack, start = null) {
   }
 
   // The sketch board's button for a Math question, at the top of its panel (board.js).
-  // Call after show(): it needs the question on the page.
-  function boardFor(question, key, panel) {
-    if (!isMath(question)) return;
+  // Call after show(): it needs the question on the page. A written question passes { math: true }
+  // and submit (board.js) to hand the board in as its answer.
+  function boardFor(question, key, panel, { math = false, submit = null, sendLabel = '' } = {}) {
+    if (!math && !isMath(question)) return;
     const slot = el('div', { class: 'board-row' });
     panel.prepend(slot);
-    attachBoard(view, slot, key, panel.querySelector('.qbody') || panel);
+    attachBoard(view, slot, key, panel.querySelector('.qbody') || panel, { submit, sendLabel });
   }
 
   // ---- The map ---------------------------------------------------------------
