@@ -73,6 +73,18 @@ function setMessage(text, isError = false) {
 const loaded = await loadConfig();
 const config = loaded === 'unreachable' ? null : loaded;
 
+// Which version of the app this page is (from /api/config, read as the page loaded, so it
+// is the version running here): "v60" at the top, and in the footer.
+showVersion(loaded && loaded !== 'unreachable' ? loaded : null);
+function showVersion(cfg) {
+  const v = cfg?.version ? String(cfg.version).replace(/[^0-9a-z]/gi, '').slice(0, 12) : '';
+  if (!v) return;
+  const top = $('version');
+  if (top) { top.textContent = `\u00b7 v${v}`; top.hidden = false; }
+  const foot = $('foot-version');
+  if (foot) foot.textContent = `Version ${v}${cfg.commit && cfg.commit !== v ? ` (${cfg.commit})` : ''} \u00b7 `;
+}
+
 if (!config && (!navigator.onLine || loaded === 'unreachable')) {
   showOffline(() => window.location.reload());
   showOfflineTrips($('offline-view'));

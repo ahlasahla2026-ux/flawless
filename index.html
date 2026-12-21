@@ -26,7 +26,7 @@
 
     <header class="top">
       <h1>flawless</h1>
-      <p class="tag">Our family app</p>
+      <p class="tag">Our family app <span id="version" class="ver" hidden></span></p>
     </header>
 
     <!-- Shown while signed out -->
@@ -63,7 +63,7 @@
     <!-- Offline with no connection at all: trips kept on this phone (app.js, trip-files.js) -->
     <div id="offline-view" hidden></div>
 
-    <footer class="foot">Deploy check: page loaded <span id="loaded"></span></footer>
+    <footer class="foot"><span id="foot-version"></span>Page loaded <span id="loaded"></span></footer>
   </main>
 
   <div id="toast" class="toast" role="status" hidden></div>
