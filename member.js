@@ -7,6 +7,7 @@ import { loadActivities, activityBody, typeOf } from './activities.js';
 import { drawToday, hasDayItems } from './today.js';
 import { loadMyStudents, drawParentTab } from './school.js';
 import { myRemindersCard } from './reminders.js';
+import { parentSnapshotCard } from './snapshot-card.js';
 
 export function renderJoin(view, supabase, me, refresh) {
   const declined = me.status === 'declined';
@@ -91,7 +92,8 @@ export async function renderMemberHome(view, supabase, isCurrent = () => true, t
         onclick: () => { draw(t); window.scrollTo({ top: 0 }); },
       }, label)));
     view.replaceChildren(tabs, ...(id === 'parent'
-      ? [drawParentTab(supabase, kids, activities.filter((a) => a.type === 'learning_path' && a.my_role === 'parent'),
+      ? [parentSnapshotCard(supabase), // the morning snapshot (0035) and this phone's switch
+        drawParentTab(supabase, kids, activities.filter((a) => a.type === 'learning_path' && a.my_role === 'parent'),
         () => renderMemberHome(view, supabase, isCurrent, 'parent'))]
       : home()));
   };
