@@ -556,29 +556,30 @@ export function testScreens(ctx) {
     const verdictText = { correct: 'נכון ומלא', partial: 'נכון בחלקו', incorrect: 'לא נכון',
       unreadable: 'לא הצלחנו לקרוא את הצילום', needs_review: 'לא היה אפשר לבדוק בוודאות' };
 
+    const qpanel = el('section', { class: 'panel question' },
+      el('div', { class: 'qhead' },
+        el('b', {}, work.is_proof ? '\u270D\uFE0F הוכחה'
+          : `\u270D\uFE0F ${KIND[work.kind] ? `שאלה כתובה \u00B7 ${KIND[work.kind]}` : 'שאלה כתובה'}`),
+        el('span', { class: 'muted small' }, [work.day ? shortDate(work.day) : '', work.lesson || ''].filter(Boolean).join(' \u00B7 '))),
+      tasks.length
+        ? [markedQuestion(work.question),
+          el('h4', { class: 'tasks-title' }, 'מה השאלה מבקשת'),
+          taskList,
+          tips.length
+            ? el('details', { class: 'here' }, el('summary', {}, 'מה דורשות מילות ההוראה'),
+              el('ul', { class: 'small' }, tips.map(([v, tip]) => el('li', {}, el('b', {}, v), ': ', tip))))
+            : null,
+          drawing(work)]
+        : [work.source
+          ? el('blockquote', { class: 'source' },
+            el('div', { class: 'small muted' }, '\uD83D\uDCDC קטע המקור'),
+            rich('div', 'qtext small', work.source),
+            work.source_note ? el('div', { class: 'muted small' }, work.source_note) : null)
+          : null,
+        el('div', { class: 'qbody' }, rich('div', 'qtext', work.question), drawing(work))]);
     show(
       backButton(back.label, back.go),
-      el('section', { class: 'panel question' },
-        el('div', { class: 'qhead' },
-          el('b', {}, work.is_proof ? '\u270D\uFE0F הוכחה'
-            : `\u270D\uFE0F ${KIND[work.kind] ? `שאלה כתובה \u00B7 ${KIND[work.kind]}` : 'שאלה כתובה'}`),
-          el('span', { class: 'muted small' }, [work.day ? shortDate(work.day) : '', work.lesson || ''].filter(Boolean).join(' \u00B7 '))),
-        tasks.length
-          ? [markedQuestion(work.question),
-            el('h4', { class: 'tasks-title' }, 'מה השאלה מבקשת'),
-            taskList,
-            tips.length
-              ? el('details', { class: 'here' }, el('summary', {}, 'מה דורשות מילות ההוראה'),
-                el('ul', { class: 'small' }, tips.map(([v, tip]) => el('li', {}, el('b', {}, v), ': ', tip))))
-              : null]
-          : [work.source
-            ? el('blockquote', { class: 'source' },
-              el('div', { class: 'small muted' }, '\uD83D\uDCDC קטע המקור'),
-              rich('div', 'qtext small', work.source),
-              work.source_note ? el('div', { class: 'muted small' }, work.source_note) : null)
-            : null,
-          rich('div', 'qtext', work.question)],
-        drawing(work)),
+      qpanel,
       tasks.length && work.source
         ? el('section', { class: 'panel' },
           el('h3', {}, '\uD83D\uDCDC קטע המקור'),
@@ -620,7 +621,7 @@ export function testScreens(ctx) {
               ? 'כתבו תשובה מלאה, כמו בבחינה: עובדות (שמות, תאריכים, מושגים) והסבר. בשאלת מקור, היעזרו בקטע.'
               : work.is_proof
                 ? 'כתבו את ההוכחה על דף בטבלה של טענה ונימוק, צלמו אותה ושלחו לבדיקה.'
-                : 'פתרו על דף והראו את כל הדרך, צלמו את הפתרון ושלחו לבדיקה.',
+                : 'פתרו על הלוח או על דף והראו את כל הדרך. את הלוח שולחים בכפתור שלו, ודף מצלמים ושולחים.',
             ` אפשר לשלוח עוד ${work.checks_left} ${work.checks_left === 1 ? 'פעם' : 'פעמים'}.`),
           ...(history
             ? [tasks.length
@@ -641,6 +642,20 @@ export function testScreens(ctx) {
         : el('p', { class: 'muted small center' }, 'השאלה הזו כבר נבדקה 3 פעמים.'),
       el('button', { type: 'button', class: 'secondary', onclick: back.go },
         `חזרה ${back.label}`));
+
+    // A Math question: the sketch board beside it (board.js), and its send button hands the board in as
+    // the answer's picture, checked like a photo of a page.
+    if (!history) {
+      const handIn = work.checks_left > 0 ? async (picture) => {
+        let image;
+        try { image = await shrink(new File([picture], 'board.png', { type: 'image/png' })); } catch (e) { return { error: e.message }; }
+        const { data, error } = await sendForCheck(supabase, work.id, image);
+        if (error) return { error };
+        if (seq === ctx.current()) drawWritten(data, back);
+        return {};
+      } : null;
+      ctx.boardFor?.(work, `written:${work.id}`, qpanel, { math: true, submit: handIn, sendLabel: 'לשלוח לבדיקה' });
+    }
   }
 
   return { card, drawPlan, openTopicWritten, openWritten, openAttempt, goStep };

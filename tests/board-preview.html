@@ -1,0 +1,74 @@
+<!doctype html>
+<!-- A preview of the Math question screens with the sketch board (board.js), with sample questions from the
+     bank, no sign-in and no data: to check the layout at a real desktop width. Nothing here is saved or sent;
+     the written question's "send" only says it would have been sent. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>flawless board preview</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <main id="main">
+    <header class="top"><h1>flawless</h1><p class="tag">Our family app · preview</p></header>
+    <section class="panel">
+      <div class="who"><span>Signed in as <strong>Preview</strong></span>
+        <button type="button" class="secondary small">Sign out</button></div>
+      <div id="view"></div>
+    </section>
+  </main>
+  <div id="toast" class="toast" role="status" hidden></div>
+  <script src="/math-tex.js" defer></script>
+  <script type="module">
+    import { el } from '/ui.js';
+    import { fmt } from '/math.js';
+    import { rich, drawing } from '/learn-ui.js';
+    import { loadBoard, isMath, attachBoard } from '/board.js';
+    const view = document.getElementById('view');
+    const QS = [
+      { key: 'q_parabola:a58b588ceb', question: 'לפניכם גרף של פונקציה מהצורה $f(x) = ax²$. מה $a$?',
+        choices: [{ text: '$a = 0.5$' }, { text: '$a = 1$' }, { text: '$a = −0.5$' }],
+        graph: { x: [-3.5, 3.5], y: [-1, 5], points: [[-3, 4.5], [-2, 2], [-1, 0.5], [0, 0], [1, 0.5], [2, 2], [3, 4.5]] } },
+      { key: 'g_diag:c29458b326', question: 'במקבילית $ABCD$ האלכסונים נחתכים ב־$O$. $E$ על המשך $AD$, ונתון $DE ⊥ BE$. מדוע המשולש $DOE$ שווה שוקיים?',
+        choices: [{ text: '$EO$ הוא התיכון ליתר במשולש ישר הזווית $DEB$, ולכן $EO = \\frac{1}{2}BD = DO$' }, { text: 'כי האלכסונים שווים' }, { text: 'כי $AE = AD$' }] },
+      { key: 'r_factor:492fc8e4c1', question: 'מהו תחום ההצבה של $3 / (2x² − 18x)$?',
+        choices: [{ text: '$x ≠ 0$, $x ≠ 9$' }, { text: '$x ≠ 9$' }, { text: '$x ≠ 0$, $x ≠ 18$' }] },
+    ];
+    const WRITTEN = 'מצאו את תחום ההצבה:\nא. $\\frac{5}{x − 4}$\nב. $\\frac{x}{x² − 9}$\nג. $\\frac{3}{x² − 5x}$';
+    loadBoard();
+    function show(...nodes) { view.replaceChildren(el('div', { class: 'learn mx-sheet', dir: 'rtl', lang: 'he' }, ...nodes)); }
+    function drawQ(i) {
+      const q = QS[i];
+      const buttons = q.choices.map((c) => { const b = el('button', { type: 'button', class: 'choice' }); b.innerHTML = fmt(c.text); return b; });
+      const panel = el('section', { class: 'panel question' },
+        el('div', { class: 'qhead' }, el('span', { class: 'muted small' }, `שאלה ${i + 1} מתוך ${QS.length}`)),
+        el('div', { class: 'qbody' }, rich('div', 'qtext', q.question), drawing(q)),
+        el('div', { class: 'choices' }, buttons),
+        el('div', { class: 'row' },
+          el('button', { type: 'button', class: 'secondary', onclick: () => drawQ((i + QS.length - 1) % QS.length) }, '→ הקודמת'),
+          el('button', { type: 'button', class: 'secondary', onclick: () => drawQ((i + 1) % QS.length) }, 'הבאה ←')),
+        el('button', { type: 'button', class: 'secondary', onclick: drawWritten }, 'שאלה כתובה'));
+      show(el('button', { type: 'button', class: 'secondary small back' }, '→ למפה'),
+        el('section', { class: 'panel skill-head' }, el('div', { class: 'muted small' }, 'שיעור 5: פונקציות ריבועיות'), el('h2', {}, 'תרגול')),
+        panel);
+      if (isMath(q)) {
+        const slot = el('div', { class: 'board-row' }); panel.prepend(slot);
+        attachBoard(view, slot, `practice:${q.key}`, panel.querySelector('.qbody'));
+      }
+    }
+    function drawWritten() {
+      const panel = el('section', { class: 'panel question' },
+        el('div', { class: 'qhead' }, el('b', {}, '✍️ שאלה כתובה'), el('span', { class: 'muted small' }, '21.12 · משוואות רציונליות')),
+        el('div', { class: 'qbody' }, rich('div', 'qtext', WRITTEN)));
+      show(el('button', { type: 'button', class: 'secondary small back', onclick: () => drawQ(0) }, '→ לתרגול'), panel,
+        el('section', { class: 'panel' }, el('h3', {}, 'לפתור ולשלוח'),
+          el('p', { class: 'muted small' }, 'פתרו על הלוח או על דף והראו את כל הדרך.')));
+      const slot = el('div', { class: 'board-row' }); panel.prepend(slot);
+      attachBoard(view, slot, 'written:preview', panel.querySelector('.qbody'),
+        { submit: async () => ({ error: 'זה דף תצוגה: שום דבר לא נשלח' }), sendLabel: 'לשלוח לבדיקה' });
+    }
+    drawQ(0);
+  </script>
+</body>
+</html>
