@@ -19,7 +19,7 @@ import { LANGUAGES, languageName } from './translator-core.js';
 import { loadTripFiles, filesBlock, showPasses, isPass, saveTripOffline, rereadMails, uploadFiles, fileSummary, fileIcon, openFile } from './trip-files.js';
 import { askBar } from './trip-ask.js';
 import { openCosts } from './trip-costs.js';
-import { loadTodos, todoTab, openCount } from './trip-todos.js';
+import { loadTodos, todoTab, placeTodos, openCount } from './trip-todos.js';
 import { openTripEmail } from './trip-email.js';
 import { peopleTab, resumeSharing, isSharing } from './trip-people.js';
 import { phrasebooksFor, openPhrasebook } from './phrasebook.js';
@@ -275,7 +275,7 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
       filesOk || todosOk || !offline ? tabs() : null,
       ...(showPeople ? [peopleCtl.node] : showFiles ? [filesTab(items, days)] : showTodos ? [todoTab({
         supabase, trip, todos, items, canEdit: canPlan, today,
-        onChange: () => draw({ keepScroll: true }), onOpenItem: openItem,
+        onChange: () => draw({ keepScroll: true }), onOpenItem: openItem, dayName: dayLabel,
       })] : [
         loosePanel,
         mapSection,
@@ -656,6 +656,10 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
       }, `\uD83C\uDFAB Show ${passes.length === 1 ? 'the ticket' : `the ${passes.length} tickets`} full screen`) : null,
       where,
       linksPanel(i),
+      todosOk ? placeTodos({
+        supabase, trip, todos, items, item: i, canEdit: canPlan, today: todayIso(),
+        onChange: () => draw({ keepScroll: true }), onOpenItem: (it) => itemView(days, it), dayName: dayLabel,
+      }) : null,
       i.notes ? el('section', { class: 'panel' }, el('h3', {}, '\uD83D\uDCDD Notes'), el('p', { class: 'tnotes', dir: 'auto' }, i.notes)) : null,
       filesOk ? el('section', { class: 'panel tpage-files' },
         el('h3', {}, '\uD83D\uDCCE Tickets, files and photos'),

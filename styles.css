@@ -801,3 +801,14 @@ ul.mini li:first-child { border-top: 0; }
 .tpage .fshow { margin-bottom: 12px; }
 .tpage-files .flist { margin-bottom: 8px; }
 .tag .ver { font-size: .85em; }
+/* To-dos grouped by place (trip-todos.js) */
+.todo-hint { margin: -4px 0 4px; font-size: .85rem; color: var(--muted); }
+.todo-group { margin-bottom: 12px; }
+.todo-group-head { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-size: 1rem; }
+.todo-group-open { display: flex; align-items: baseline; gap: 8px; flex: 1; min-width: 0; width: auto; min-height: 40px; padding: 6px 0;
+                   background: none; color: inherit; border: 0; text-align: start; font-weight: 700; }
+.todo-group-day { flex: none; color: var(--accent); font-size: .85rem; }
+.todo-group-title { overflow-wrap: anywhere; }
+.todo-group-go { color: var(--muted); margin-inline-start: auto; }
+.todo-group-n { flex: none; padding: 1px 8px; border-radius: 999px; background: var(--line); font-size: .78rem; font-weight: 600; margin-inline-start: 6px; }
+.tpage-todos .todo-form { margin-top: 8px; }
