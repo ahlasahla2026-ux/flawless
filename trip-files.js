@@ -199,7 +199,7 @@ export async function saveTripOffline(supabase, trip, items, files, todos = null
       saved_at: new Date().toISOString(),
       trip: { id: trip.id, type: 'trip', name: trip.name, starts_on: trip.starts_on, ends_on: trip.ends_on,
         destination: trip.destination || null, notes: trip.notes || null, languages: trip.languages || [] },
-      items: items.map(({ id, day, at, title, place, notes }) => ({ id, day, at, title, place, notes })),
+      items: items.map(({ id, day, at, title, place, notes, links }) => ({ id, day, at, title, place, notes, links: Array.isArray(links) ? links : [] })),
       files,
       ...(Array.isArray(todos) ? { todos } : {}),
     };

@@ -119,3 +119,25 @@ export function mapStops(items, days) {
 export function directionsLink(lat, lng) {
   return `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
 }
+
+// A web address typed or pasted for a link: http(s) only, "www.x.jp" gets https://.
+// Returns '' when it isn't a web address, null when cancelled.
+export function normalUrl(text) {
+  if (text === null || text === undefined) return null;
+  let t = String(text).trim();
+  if (!t || t === 'https://') return '';
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(t)) t = `https://${t}`;
+  return safeUrl(t) || '';
+}
+// The address when it's a plain http(s) web address, else ''.
+export function safeUrl(url) {
+  try {
+    const u = new URL(String(url || ''));
+    if ((u.protocol !== 'https:' && u.protocol !== 'http:') || !u.hostname.includes('.') || u.username || u.password
+      || String(url).length > 500) return '';
+    return u.href;
+  } catch {
+    return '';
+  }
+}
+export const hostOf = (url) => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; } };

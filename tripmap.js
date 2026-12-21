@@ -87,8 +87,9 @@ const hhmm = (t) => (t ? t.slice(0, 5) : '');
 //   focusPerson(id) centre on one person and open them
 //   remove()      take the map down
 // filesOf(id) -> { count, passes } for a plan item's files (trip-files.js); onOpenFiles(item)
-// opens them. A pin with files carries a small 📎 (or 🎫 for a ticket).
-export async function makeTripMap(box, { onMovePin, filesOf = () => null, onOpenFiles = null } = {}) {
+// opens them. A pin with files carries a small 📎 (or 🎫 for a ticket). onOpenItem(item) opens the
+// item's own page (trip.js), from "Open" in its popup.
+export async function makeTripMap(box, { onMovePin, filesOf = () => null, onOpenFiles = null, onOpenItem = null } = {}) {
   const L = await loadLeaflet();
   const map = L.map(box, { zoomControl: true, attributionControl: true, maxZoom: 19 });
   map.setView([20, 0], 2);
@@ -122,6 +123,7 @@ export async function makeTripMap(box, { onMovePin, filesOf = () => null, onOpen
       i.notes ? el('div', { class: 'mpop-notes' }, i.notes.length > 160 ? `${i.notes.slice(0, 157)}\u2026` : i.notes) : null,
       filesButton(i),
       el('div', { class: 'mpop-actions' },
+        onOpenItem ? el('button', { type: 'button', class: 'linkish', onclick: () => { map.closePopup(); onOpenItem(i); } }, 'Open') : null,
         el('a', { href: directionsLink(stop.lat, stop.lng), target: '_blank', rel: 'noopener noreferrer' }, 'Directions'),
         onMovePin ? el('button', { type: 'button', class: 'linkish', onclick: () => { map.closePopup(); onMovePin(i); } }, 'Move pin') : null));
   }
