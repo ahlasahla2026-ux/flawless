@@ -8,7 +8,9 @@
 //   3. asks Claude to check the answer against the question and the reference answer (mathly's rubric for
 //      Math, a history teacher's for a bank whose subject is history, a literature teacher's for literature);
 //   4. stores the grade, feedback and a worked solution (public.learn_written_store) and returns them;
-//      for History also a review: the question's tasks ticked one by one, and one or two improvements.
+//      for History also a review: the question's tasks ticked one by one, and one or two improvements;
+//   5. tells the student's parents on that path, on their phones, that the question was checked and its
+//      grade (public.written_alert, 0040). This runs after the answer is returned and never delays it.
 //
 // Secrets (Supabase: Edge Functions > Secrets): ANTHROPIC_API_KEY (required for checking),
 // CHECK_MODEL (optional). SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided by Supabase.
@@ -16,6 +18,8 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import Anthropic from "npm:@anthropic-ai/sdk";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { CHECK_PROMPT, CHECK_SCHEMA, HISTORY_COACH_PROMPT, HISTORY_PROMPT, HISTORY_SCHEMA, LITERATURE_PROMPT, validateCheck, validateHistory } from "./check.ts";
+import { type Alert, alertText } from "./alert.ts";
+import { sendPush, signingKey } from "./webpush.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -25,6 +29,48 @@ const CORS = {
 const MEDIA_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const MAX_IMAGE_CHARS = 7_000_000; // about 5 MB of picture
 const MAX_TEXT_CHARS = 6000;
+
+const PUSH_HOSTS = /^(fcm\.googleapis\.com|android\.googleapis\.com|[a-z0-9.-]+\.push\.apple\.com|updates\.push\.services\.mozilla\.com|push\.services\.mozilla\.com|[a-z0-9.-]+\.notify\.windows\.com)$/;
+const okEndpoint = (e: string) => { try { const u = new URL(e); return u.protocol === "https:" && PUSH_HOSTS.test(u.hostname); } catch { return false; } };
+type Target = { endpoint: string; p256dh: string; auth: string };
+
+// Tell the parents on the path that this written answer was checked, with its grade (0040). Any
+// failure here only means no notification: the student's check is already stored and returned.
+// deno-lint-ignore no-explicit-any
+async function alertParents(db: any, userId: string, workId: number) {
+  try {
+    const { data, error } = await db.rpc("written_alert", { p_user: userId, p_id: workId });
+    if (error || !data) return;
+    const alert = data as Alert;
+    const { data: k } = await db.from("push_keys").select("public_key, private_key").eq("id", 1).maybeSingle();
+    const parents = alert.parents || [];
+    const targets: Target[] = [];
+    for (const p of parents) {
+      const { data: t } = await db.rpc("reminder_targets", { p_user: p });
+      for (const x of (t || []) as Target[]) if (!targets.some((y) => y.endpoint === x.endpoint)) targets.push(x);
+    }
+    let delivered = 0;
+    const gone: string[] = [];
+    if (k && targets.length) {
+      const vapid = { publicKey: k.public_key, privateKey: k.private_key,
+                      subject: Deno.env.get("VAPID_SUBJECT") || Deno.env.get("APP_URL") || Deno.env.get("SUPABASE_URL")! };
+      const key = await signingKey(vapid);
+      const payload = JSON.stringify(alertText(alert));
+      await Promise.all(targets.map(async (t) => {
+        if (!okEndpoint(t.endpoint)) { gone.push(t.endpoint); return; }
+        try {
+          const status = await sendPush(t, payload, vapid, { ttl: 6 * 3600, urgency: "normal", key });
+          if (status >= 200 && status < 300) delivered++;
+          else if (status === 404 || status === 410) gone.push(t.endpoint);
+        } catch { /* one phone failing doesn't stop the others */ }
+      }));
+    }
+    await db.rpc("written_alert_sent", { p_id: alert.work_id, p_checks: alert.checks, p_parents: parents,
+                                         p_phones: targets.length, p_delivered: delivered, p_gone: gone });
+  } catch (error) {
+    console.error("written alert failed", error);
+  }
+}
 
 const reply = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
@@ -128,5 +174,10 @@ Deno.serve(async (req: Request) => {
   const stored = await supabase.rpc("learn_written_store", { p_user: userId, p_id: id,
                                                              p_result: typed ? { ...checked, answer_text: typed } : checked });
   if (stored.error) return fail(500, "store_failed", stored.error.message);
+  // The parents' notification goes out after the student has their result.
+  const alerting = alertParents(supabase, userId, id);
+  // deno-lint-ignore no-explicit-any
+  const runtime = (globalThis as any).EdgeRuntime;
+  if (runtime?.waitUntil) runtime.waitUntil(alerting); else await alerting;
   return reply(200, stored.data);
 });
