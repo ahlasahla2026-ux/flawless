@@ -538,7 +538,26 @@ read it, place it on the right item (or under "Not placed yet") and keep the fil
 - After this change reaches a phone, Chrome may take a while to update the installed
   app. If flawless isn't in the Share menu, remove it from the home screen and install
   it again.
-- iPhone doesn't let web apps receive shares.
+- iPhone doesn't let web apps receive shares, so on iPhone each planner makes a small
+  Shortcut once (next section).
+
+### iPhone: the "Send to flawless" Shortcut
+
+In the trip, a planner taps **📱 Share to this trip from your phone**, then **Set up
+iPhone sharing**. flawless makes a personal address for that person and trip
+(`trip-mail?phone=<key>`, migration 0042) and shows the Shortcut steps. The key is kept
+only as a hash, shown once, and works only while that person plans the trip; a new
+address replaces the old one, and it can be turned off there.
+
+The Shortcut: Show in Share Sheet → Repeat with Each (Shortcut Input) → Base64 Encode →
+Get Contents of URL (POST, JSON body with a Text field `File` = Base64 Encoded). The
+function works out from the file's first bytes whether it's a PDF, a picture or text.
+
+### A whole email
+
+Apps can't share a whole email, but a printed email is a PDF:
+iPhone Gmail ⋮ → Print → Share → Send to flawless; iPhone Mail reply arrow → Print → Share;
+Android Gmail ⋮ → Print → Save as PDF, then share the PDF to flawless.
 
 ## Ask about the trip
 
