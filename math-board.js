@@ -1,6 +1,7 @@
 // Copied from mathly (github.com/wzender/mathly, mathly2/static/math-board.js, commit e93dd6f). One change: the board's
 // copy of the question also reads flawless's question text (.qtext), and on a desktop screen the board starts on (it
-// stays off once the student turns it off; in mathly it starts off). Its styles are in board.css.
+// stays off once the student turns it off; in mathly it starts off), and the board's copy of a question keeps its
+// lines and writes its math as text (a fraction as a/b), not as faint pictures. Its styles are in board.css.
 /* Mathly's sketch board. On a desktop screen it sits beside the exercise (the student turns it on from the sheet's
    header; this browser remembers the choice). On a phone or a tablet it opens full screen over the exercise, from
    the same button, and closes back to the question. Used by a skill's exercise, the practice exam, the unit quiz,
@@ -772,14 +773,22 @@ function removeSelection(){
 
 /* ---------- the question's copy ---------- */
 // the question's words, with each piece of math kept left to right and in one piece
+// (flawless) a formula as text for the card: its own text (math-tex.js keeps it as the picture's label), with a TeX
+// fraction written as a/b, in brackets where a part has more than one term, and the whole of it in brackets
+// when a term follows it straight away ((1/2)x²)
+function plainMath(t){
+  const part=x=>/[\s+−\-]/.test(x.trim())?`(${x.trim()})`:x.trim();
+  let prev; do{ prev=t; t=t.replace(/\\frac\{([^{}]*)\}\{([^{}]*)\}/g,(all,a,b,at,str)=>{ const f=`${part(a)}/${part(b)}`; return /[\p{L}\d(]/u.test(str[at+all.length]||"")?`(${f})`:f; }); }while(t!==prev);
+  return t.trim();
+}
 function words(node){
   const out=[]; let word="";
   const flush=()=>{ if(word) out.push(word); word=""; };
   (function walk(n){
     for(const c of n.childNodes){
-      if(c.nodeType===3){ for(const ch of c.textContent){ if(/\s/.test(ch)) flush(); else word+=ch; } }
+      if(c.nodeType===3){ for(const ch of c.textContent){ if(ch==="\n"){ flush(); out.push("\n"); } else if(/\s/.test(ch)) flush(); else word+=ch; } }   // (flawless) a new line in the text is a new line on the card
       else if(c.nodeName==="BR"){ flush(); out.push("\n"); }
-      else if(c.classList?.contains("m")) word+="⁦"+c.textContent.trim()+"⁩";   // math kept left to right, stuck to the brackets and marks around it
+      else if(c.classList?.contains("m")) word+="⁦"+plainMath(c.getAttribute("aria-label")||c.textContent)+"⁩";   // math kept left to right, stuck to the brackets and marks around it
       else walk(c);
     }
   })(node);
@@ -821,6 +830,7 @@ function copyQuestion(auto=false){
   const figs=[];
   for(const svg of q.querySelectorAll("svg")){
     if(svg.closest("button")) continue;   // the answers' buttons are not part of the question
+    if(svg.closest(".m")) continue;       // (flawless) a formula is in the text already
     const f=paperFigure(svg); if(!f) continue;
     const s=Math.min(1,inner/f.w), w=f.w*s, h=f.h*s;
     figs.push({src:f.src,x:(W-w)/2,y,w,h}); y+=h+8;
