@@ -85,11 +85,12 @@ const hhmm = (t) => (t ? t.slice(0, 5) : '');
 //   locate()      show where this phone is (asks for permission on first use)
 //   people(list)  the people sharing where they are (trip-people.js), over the plan's pins
 //   focusPerson(id) centre on one person and open them
+//   highlight(id) light up one pin (or none), for the list beside the map
 //   remove()      take the map down
 // filesOf(id) -> { count, passes } for a plan item's files (trip-files.js); onOpenFiles(item)
 // opens them. A pin with files carries a small 📎 (or 🎫 for a ticket). onOpenItem(item) opens the
 // item's own page (trip.js), from "Open" in its popup.
-export async function makeTripMap(box, { onMovePin, filesOf = () => null, onOpenFiles = null, onOpenItem = null } = {}) {
+export async function makeTripMap(box, { onMovePin, filesOf = () => null, onOpenFiles = null, onOpenItem = null, onSelect = null } = {}) {
   const L = await loadLeaflet();
   const map = L.map(box, { zoomControl: true, attributionControl: true, maxZoom: 19 });
   map.setView([20, 0], 2);
@@ -170,6 +171,7 @@ export async function makeTripMap(box, { onMovePin, filesOf = () => null, onOpen
       for (const s of stops) {
         const m = L.marker([s.lat, s.lng], { icon: icon(s), title: s.item.title, keyboard: true });
         m.bindPopup(() => popup(s), { maxWidth: 260 });
+        if (onSelect) m.on('click', () => onSelect(s.item.id));
         m.addTo(layer);
         pins.set(s.item.id, m);
         if (s.day) {
@@ -185,6 +187,14 @@ export async function makeTripMap(box, { onMovePin, filesOf = () => null, onOpen
       }
       if (stops.length === 1) map.setView([stops[0].lat, stops[0].lng], 14);
       else if (stops.length > 1) map.fitBounds(L.latLngBounds(stops.map((s) => [s.lat, s.lng])), { padding: [36, 36], maxZoom: 15 });
+    },
+    // Lights up one pin (a row pointed at in the list beside the map), or none.
+    highlight(id) {
+      for (const [pid, m] of pins) {
+        const hot = pid === id;
+        m.getElement()?.classList.toggle('mpin-hot', hot);
+        m.setZIndexOffset(hot ? 2000 : 0);
+      }
     },
     focus(id) {
       const m = pins.get(id);
