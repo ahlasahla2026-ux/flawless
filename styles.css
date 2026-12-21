@@ -870,6 +870,15 @@ ul.mini li:first-child { border-top: 0; }
   .tpane .tpage-map { height: 260px; }
   .tpane .panel + .panel { margin-top: 0; }
 
+  /* "Ask about the trip" as a small window in the bottom-right corner, over the map's side,
+     never over the list: the answers open above the box. */
+  .ask { left: auto; right: max(24px, env(safe-area-inset-right)); bottom: 24px; width: 380px; }
+  .ask-bar, .ask-log { max-width: none; }
+  .ask-bar { border: 1px solid var(--line); border-radius: 999px; padding: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.18); }
+  .ask-log { border: 1px solid var(--line); border-radius: 16px; margin-bottom: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.18); }
+  .ask-turns { max-height: min(50vh, 460px); }
+  .trip.with-ask { padding-bottom: 24px; }
+
   /* Files: day groups side by side; To-do and People: one readable column. */
   .trip-wide .tfiles-tab { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 14px; align-items: start; }
   .trip-wide .tfiles-tab > .fshow { grid-column: 1 / -1; }
