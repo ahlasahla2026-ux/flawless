@@ -338,6 +338,14 @@ How it's sent (`supabase/migrations/0035_parent_snapshot.sql`, `supabase/functio
 parent's snapshot for the day and sends it to their phones (0036 widened this from one hour: GitHub runs the
 schedule only about once an hour). A parent with no phone turned on gets nothing.
 
+### Yesterday on the Parent tab
+
+The children mostly study in the evening, so in the morning "today" is still empty. Each child on the Parent
+tab gets a line under their name for the whole of yesterday, and each path card a highlighted **Yesterday** line:
+closed questions solved (multiple choice, in practice and in handed-in tests) and how many were right, open
+questions solved (written answers whose check came back that day) with their average grade, and the minutes
+(`supabase/migrations/0039_parent_yesterday.sql`, `learn.day_summary`, `school.js`).
+
 ### Morning message for students
 
 The same run sends each student (anyone who is a **student** on a learning path) a short, encouraging message

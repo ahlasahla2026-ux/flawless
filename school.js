@@ -322,6 +322,34 @@ function todaySoFar(s, today) {
   return `Today: ${parts.join(' \u00b7 ')}`;
 }
 
+// Yesterday, from school_dashboard's "yesterday" (0039): closed (multiple-choice) questions solved and
+// how many were right, open (written) questions whose check came back, and the minutes. The children
+// mostly study in the evening, so in the morning this is the day a parent wants to see.
+const minText = (secs) => (secs > 0 && secs < 60 ? 'under 1 min' : `${Math.round((secs || 0) / 60)} min`);
+export function yesterdayParts(y) {
+  if (!y) return null;
+  const closed = `${y.closed} closed question${y.closed === 1 ? '' : 's'}`
+    + (y.closed ? ` (${y.closed_right} right)` : '');
+  const open = `${y.open} open question${y.open === 1 ? '' : 's'}`
+    + (y.open && y.open_grade !== null && y.open_grade !== undefined ? ` (avg ${y.open_grade})` : '');
+  return [closed, open, minText(y.seconds)];
+}
+function yesterdayLine(s) {
+  const parts = yesterdayParts(s.yesterday);
+  if (!parts) return null;
+  const nothing = !s.yesterday.closed && !s.yesterday.open && !s.yesterday.seconds;
+  return el('div', { class: 'pc-yday' + (nothing ? ' none' : '') },
+    el('span', { class: 'pc-yday-lbl' }, 'Yesterday'),
+    nothing ? ' nothing done' : ` ${parts.join(' \u00b7 ')}`);
+}
+// The whole of yesterday for one student, over the paths shown: one line under their name.
+export function yesterdayTotal(subjects) {
+  const ys = subjects.map((s) => s.yesterday).filter(Boolean);
+  if (!ys.length) return null;
+  const sum = (k) => ys.reduce((n, y) => n + (y[k] || 0), 0);
+  return { day: ys[0].day, closed: sum('closed'), closed_right: sum('closed_right'), open: sum('open'), seconds: sum('seconds') };
+}
+
 // One card per activity: its name and test date, then three numbers (readiness, effort, minutes a
 // day), then when they last practised. Tapping the card opens its full progress card (subjectCard).
 function activityCard(s, since, today) {
@@ -341,6 +369,7 @@ function activityCard(s, since, today) {
         num(s.test ? String(s.test.readiness.number) : '\u2013', 'Readiness'),
         num(effort ? String(effort.score) : '\u2013', 'Effort'),
         num(mins === null ? '\u2013' : String(mins), 'Min a day')),
+      yesterdayLine(s),
       today ? el('div', { class: 'pc-today small' }, todaySoFar(s, today)) : null,
       el('div', { class: 'pc-last muted small', title: s.last_active ? fmtTime(s.last_active) : '' }, lastPractice(s))),
     subjectCard(s));
@@ -365,8 +394,12 @@ function studentGroup(member, data) {
   const name = firstName(member);
   const subjects = (data?.subjects || []).slice()
     .sort((a, b) => (a.test?.days_left ?? 1e9) - (b.test?.days_left ?? 1e9));
+  const total = yesterdayTotal(subjects);
   return el('div', { class: 'pgroup' },
-    el('div', { class: 'pc-head' }, avatar(member), el('h2', {}, displayName(member))),
+    el('div', { class: 'pc-head' }, avatar(member), el('div', {},
+      el('h2', {}, displayName(member)),
+      total ? el('div', { class: 'pc-ysum small' },
+        `Yesterday, ${fmtDay(total.day)}: ${total.closed} closed \u00b7 ${total.open} open \u00b7 ${fmtMinutes(total.seconds) === 'none' ? '0 min' : fmtMinutes(total.seconds)}`) : null)),
     !data ? el('section', { class: 'panel' }, el('p', { class: 'muted' }, 'This couldn\u2019t be loaded.'))
       : !subjects.length ? el('section', { class: 'panel' }, el('p', { class: 'muted' }, `${name} isn\u2019t a student on your paths yet.`))
         : subjects.map((s) => activityCard(s, data.tracking_since, data.today)));
@@ -393,7 +426,8 @@ export function drawParentTab(supabase, kids, paths = [], onRefresh = null) {
       body.replaceChildren(refreshBar(), ...all.map(({ k, res }) => studentGroup(k.member, res.data || null)),
         waiting.length ? waitingGroup(waiting) : '',
         el('p', { class: 'muted small center' },
-          'Tap a card for its details. Effort is the share of the plan done on the days so far; '
+          'Tap a card for its details. Closed questions are multiple choice (practice and tests); open questions '
+          + 'are written answers that came back checked. Effort is the share of the plan done on the days so far; '
           + 'minutes are a daily average, counted while a learning screen is open and in use.'));
     });
   return body;
