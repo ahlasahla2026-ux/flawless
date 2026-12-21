@@ -180,6 +180,15 @@ export function remindersSection(supabase, member, activities, isOn) {
 
 // ---- The person -------------------------------------------------------------
 
+// Why this phone can't get notifications yet, and what to do (pushSupport().why). Also used by the
+// parents' morning snapshot card (snapshot-card.js).
+export const PUSH_HELP = {
+  'ios-install': 'כדי לקבל התראות באייפון: לשתף ← "הוספה למסך הבית", לפתוח את flawless משם ולהפעיל כאן. צריך iOS 16.4 ומעלה.',
+  'ios-old': 'התראות באייפון צריכות iOS 16.4 ומעלה. אחרי העדכון, לפתוח את flawless ממסך הבית.',
+  blocked: 'ההתראות של flawless חסומות בטלפון הזה. אפשר להתיר אותן בהגדרות האתר בדפדפן (או בהגדרות הטלפון) ולחזור לכאן.',
+  unsupported: 'הדפדפן הזה לא יכול להציג התראות. באנדרואיד: Chrome. באייפון: האפליקציה ממסך הבית.',
+};
+
 // "Your reminders" and the switch for this phone. Shows nothing when the admin set none.
 export function myRemindersCard(supabase) {
   const card = el('section', { class: 'panel rem rem-mine', dir: 'rtl', lang: 'he', hidden: true });
@@ -196,12 +205,7 @@ export function myRemindersCard(supabase) {
     async function drawSwitch(state) {
       const support = pushSupport();
       if (!support.ok) {
-        bar.replaceChildren(el('p', { class: 'muted small' }, {
-          'ios-install': 'כדי לקבל תזכורות באייפון: לשתף ← "הוספה למסך הבית", לפתוח את flawless משם ולהפעיל כאן. צריך iOS 16.4 ומעלה.',
-          'ios-old': 'תזכורות באייפון צריכות iOS 16.4 ומעלה. אחרי העדכון, לפתוח את flawless ממסך הבית.',
-          blocked: 'ההתראות של flawless חסומות בטלפון הזה. אפשר להתיר אותן בהגדרות האתר בדפדפן (או בהגדרות הטלפון) ולחזור לכאן.',
-          unsupported: 'הדפדפן הזה לא יכול להציג התראות. באנדרואיד: Chrome. באייפון: האפליקציה ממסך הבית.',
-        }[support.why]));
+        bar.replaceChildren(el('p', { class: 'muted small' }, PUSH_HELP[support.why]));
         return;
       }
       const on = state ?? await remindersAreOn(supabase).catch(() => false);

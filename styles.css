@@ -522,6 +522,11 @@ ul.mini li:first-child { border-top: 0; }
 .rem-acts { margin-bottom: 6px; }
 .rem-form textarea { min-height: 72px; }
 .rem-switch { margin-top: 10px; }
+.snap .rem-switch { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.snap-result { margin-top: 10px; }
+.snap-preview { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--accent-soft); }
+.snap-title { font-weight: 700; margin-bottom: 4px; }
+.snap-body { white-space: pre-line; overflow-wrap: anywhere; font-size: .92rem; line-height: 1.5; }
 
 /* Live translator (translator.js): big, high-contrast subtitles that are easy
    to read outdoors with one hand. --trsize is the reader's own text size. */

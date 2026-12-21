@@ -19,7 +19,7 @@
 //   new version); the trip opens from it when there is no connection.
 // - It also shows phone notifications (score changes, reminders) sent by the edge
 //   functions notify-score and send-reminders, and opens the app when one is tapped.
-const CACHE = 'flawless-v20';
+const CACHE = 'flawless-v21';
 
 // The app shell, saved at install time so the app opens offline.
 const SHELL = [
@@ -57,6 +57,7 @@ const SHELL = [
   '/school.js',
   '/today.js',
   '/reminders.js',
+  '/snapshot-card.js',
   '/push.js',
   '/math.js',
   '/math-tex.js',
@@ -162,7 +163,8 @@ self.addEventListener('notificationclick', (event) => {
     const open = wins.find((w) => new URL(w.url).origin === self.location.origin);
     if (open) {
       const w = await open.focus();
-      // A reminder opens "היום שלי" (/?go=today): load it in the open app too.
+      // A reminder opens "היום שלי" (/?go=today), the morning snapshot the Parent tab (/?go=parent):
+      // load it in the open app too.
       if (url !== new URL('/', self.location.origin).href && w && 'navigate' in w) return w.navigate(url).catch(() => w);
       return w;
     }

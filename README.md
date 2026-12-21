@@ -230,6 +230,8 @@ Then redeploy (Deployments > ... > Redeploy) so the function picks them up.
    For reminders: [`0022_reminders.sql`](supabase/migrations/0022_reminders.sql), then deploy the edge function
    `send-reminders` with JWT verification off (`supabase functions deploy send-reminders --no-verify-jwt`); the
    workflow `.github/workflows/reminders.yml` calls it (see Reminders below).
+   For the parents' morning snapshot: [`0035_parent_snapshot.sql`](supabase/migrations/0035_parent_snapshot.sql),
+   then deploy `send-reminders` again (same command); see Morning snapshot for parents below.
    For the trip map: [`0023_trip_plan_places.sql`](supabase/migrations/0023_trip_plan_places.sql). For the Live
    translator: [`0024_translator.sql`](supabase/migrations/0024_translator.sql) and the edge function `translator`
    (see Live translator below). For trip files and emailed confirmations:
@@ -318,6 +320,22 @@ a few minutes late, so a reminder can arrive up to about 10 minutes after its ti
 already passed today starts tomorrow. GitHub pauses scheduled workflows in a public repo after 60 days with no
 commits: **Actions > Send reminders > Enable workflow** turns it back on. **Run workflow** there sends what's due
 right away.
+
+## Morning snapshot for parents
+
+Every morning at 07:00 Israel time, each parent (anyone who is a **parent** on a learning path that has a
+student) gets one notification about the children they follow, in Hebrew. Per child: yesterday's minutes and
+whether yesterday's plan was done; per path with a test ahead, nearest first: when the test is, the readiness
+and today's step. It shows only the children and paths that parent's **Parent** tab shows (it's read as that
+parent), and tapping it opens the Parent tab.
+
+At the top of the Parent tab, **☀️ תמונת מצב בכל בוקר** turns notifications on for this phone (the same switch
+as reminders, so a phone with reminders on gets it too) and **לשלוח לי אחת עכשיו** sends one right away to try
+it, at most once a minute, and shows its text.
+
+How it's sent (`supabase/migrations/0035_parent_snapshot.sql`, `supabase/functions/send-reminders/snapshot.ts`,
+`snapshot-card.js`): on the same 5-minute run as reminders, the first call between 07:00 and 08:00 claims each
+parent's snapshot for the day and sends it to their phones. A parent with no phone turned on gets nothing.
 
 ## Live translator
 
