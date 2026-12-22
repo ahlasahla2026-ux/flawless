@@ -858,16 +858,17 @@ ul.mini li:first-child { border-top: 0; }
   .trip-wide .tlist { display: block; grid-column: 1; grid-row: 1; }
   .trip-wide .tsplit .tlist .panel + .panel { margin-top: 14px; }
   .trip-wide .tside { grid-column: 2; grid-row: 1; position: sticky; top: 12px; }
-  .trip-wide .tside .tmap-box { height: calc(100dvh - 190px); min-height: 420px; }
+  /* Only the trip's own big map: a place's small map in the pane keeps its own height. */
+  .trip-wide .tside > .tmap .tmap-box { height: calc(100dvh - 190px); min-height: 420px; }
   /* A planner's chat bar sits at the bottom: keep the map's foot clear of it. */
-  .trip-wide.with-ask .tside .tmap-box { height: calc(100dvh - 280px); }
+  .trip-wide.with-ask .tside > .tmap .tmap-box { height: calc(100dvh - 280px); }
 
   /* A place opened beside the list: in the map's place, scrolling on its own when long. */
   .trip-wide .tside .tpane { max-height: calc(100dvh - 24px); overflow: auto; overscroll-behavior: contain;
     padding: 2px 4px 12px; border-radius: 16px; }
   .trip-wide.with-ask .tside .tpane { max-height: calc(100dvh - 120px); }
   .tpane .tpane-close { margin-bottom: 10px; }
-  .tpane .tpage-map { height: 260px; }
+  .trip-wide .tside .tpane .tpage-map { height: 260px; min-height: 0; }
   .tpane .panel + .panel { margin-top: 0; }
 
   /* "Ask about the trip" as a small window in the bottom-right corner, over the map's side,
