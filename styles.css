@@ -885,3 +885,6 @@ ul.mini li:first-child { border-top: 0; }
   .trip-wide .tfiles-tab .panel + .panel { margin-top: 0; }
   .trip-wide .ttodo-tab, .trip-wide .tpeople { max-width: 760px; margin-left: auto; margin-right: auto; }
 }
+
+/* The place that's open, or was tapped: its pin stays marked on the map. */
+.mpin-sel .mpin { transform: rotate(-45deg) scale(1.3); box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--accent), 0 2px 8px rgba(0,0,0,.4); }
