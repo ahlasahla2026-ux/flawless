@@ -17,6 +17,8 @@
 // Each path has a daily number of questions (public.path_ask_usage): a question that failed
 // doesn't count. The question and the answer aren't kept. Each row notes its mode, the tutor's
 // verdict on a practice answer and the topics it was about (0050), for the Parent tab's stats.
+// The first message of a student's sitting (after 15 quiet minutes) sends the path's parents a phone
+// notification (0051, alert.ts), with the app's push keys, as check-written does.
 //
 // Secrets (Supabase: Edge Functions > Secrets):
 //   ANTHROPIC_API_KEY   the same key check-written and trip-ask use; without it the chat says it's off
@@ -34,6 +36,8 @@ import {
   hourIn, isPicture, MAX_QUESTION, MAX_TUTOR_HISTORY, READ_PROMPT, readable, readAnswer, todayIn, topicIds, TUTOR_PROMPT,
   TUTOR_SCHEMA,
 } from "./ask.ts";
+import { type ChatAlert, chatAlertText } from "./alert.ts";
+import { sendPush, signingKey } from "./webpush.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -83,6 +87,46 @@ async function pdfText(bytes: Uint8Array): Promise<string> {
     return String(text || "");
   } catch {
     return "";
+  }
+}
+
+const PUSH_HOSTS = /^(fcm\.googleapis\.com|android\.googleapis\.com|[a-z0-9.-]+\.push\.apple\.com|updates\.push\.services\.mozilla\.com|push\.services\.mozilla\.com|[a-z0-9.-]+\.notify\.windows\.com)$/;
+const okEndpoint = (e: string) => { try { const u = new URL(e); return u.protocol === "https:" && PUSH_HOSTS.test(u.hostname); } catch { return false; } };
+type Target = { endpoint: string; p256dh: string; auth: string };
+
+// Tell the path's parents that a sitting started (0051). Any failure only means no notification.
+async function alertParents(usageId: number) {
+  try {
+    const { data, error } = await service.rpc("path_chat_alert", { p_id: usageId });
+    if (error || !data) return;
+    const alert = data as ChatAlert;
+    const { data: k } = await service.from("push_keys").select("public_key, private_key").eq("id", 1).maybeSingle();
+    const parents = alert.parents || [];
+    const targets: Target[] = [];
+    for (const p of parents) {
+      const { data: t } = await service.rpc("reminder_targets", { p_user: p });
+      for (const x of (t || []) as Target[]) if (!targets.some((y) => y.endpoint === x.endpoint)) targets.push(x);
+    }
+    let delivered = 0;
+    const gone: string[] = [];
+    if (k && targets.length) {
+      const vapid = { publicKey: k.public_key, privateKey: k.private_key,
+                      subject: env("VAPID_SUBJECT") || env("APP_URL") || env("SUPABASE_URL") };
+      const key = await signingKey(vapid);
+      const payload = JSON.stringify(chatAlertText(alert));
+      await Promise.all(targets.map(async (t) => {
+        if (!okEndpoint(t.endpoint)) { gone.push(t.endpoint); return; }
+        try {
+          const status = await sendPush(t, payload, vapid, { ttl: 3 * 3600, urgency: "normal", key });
+          if (status >= 200 && status < 300) delivered++;
+          else if (status === 404 || status === 410) gone.push(t.endpoint);
+        } catch { /* one phone failing doesn't stop the others */ }
+      }));
+    }
+    await service.rpc("path_chat_alert_sent", { p_id: usageId, p_parents: parents, p_phones: targets.length,
+                                                p_delivered: delivered, p_gone: gone });
+  } catch (error) {
+    console.error("chat alert failed", error);
   }
 }
 
@@ -202,6 +246,11 @@ Deno.serve(async (req: Request) => {
     await service.rpc("path_ask_mark", {
       p_id: claim, p_mode: tutor ? "tutor" : "ask", p_verdict: tutor ? verdict : null, p_topics: out.topic_ids,
     });
+    // The parents' notification goes out after the student has the answer.
+    const alerting = alertParents(Number(claim));
+    // deno-lint-ignore no-explicit-any
+    const runtime = (globalThis as any).EdgeRuntime;
+    if (runtime?.waitUntil) runtime.waitUntil(alerting); else await alerting;
     return reply(200, { ...out, left: Math.max(0, limit - (Number(used) || 0)) });
   } catch (error) {
     await service.rpc("path_ask_done", { p_id: claim, p_in: tally.in, p_out: tally.out, p_model: model(), p_ok: false });
