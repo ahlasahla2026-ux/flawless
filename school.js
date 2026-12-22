@@ -352,7 +352,32 @@ export function yesterdayTotal(subjects) {
 
 // One card per activity: its name and test date, then three numbers (readiness, effort, minutes a
 // day), then when they last practised. Tapping the card opens its full progress card (subjectCard).
-function activityCard(s, since, today) {
+// The path chat and "practise me in a conversation" (0050): one line for today and one for the
+// last 7 days, or nothing when the chat wasn't used that week.
+function countsText(c) {
+  const parts = [];
+  if (c.answers) {
+    parts.push(`${c.answers} practice ${c.answers === 1 ? 'answer' : 'answers'} (${c.right} \u2713 \u00b7 ${c.partly} partly \u00b7 ${c.wrong} \u2717)`);
+  }
+  if (c.questions) parts.push(`${c.questions} ${c.questions === 1 ? 'question' : 'questions'} asked`);
+  if (!parts.length && c.messages) parts.push(`${c.messages} ${c.messages === 1 ? 'message' : 'messages'}`);
+  if (c.minutes) parts.push(`${c.minutes} min`);
+  return parts.join(' \u00b7 ');
+}
+export function chatLines(st) {
+  if (!st || !st.week || !st.week.messages) return [];
+  const lines = [];
+  if (st.today?.messages) lines.push(`\uD83D\uDCAC Chat today: ${countsText(st.today)}`);
+  const week = countsText(st.week);
+  const days = st.week.days > 1 ? ` on ${st.week.days} days` : '';
+  lines.push(`\uD83D\uDCAC Last 7 days: ${week}${days}`);
+  const extra = [st.last_at ? `last ${fmtTime(st.last_at)}` : null,
+    st.topics?.length ? `topics: ${st.topics.join(', ')}` : null].filter(Boolean).join(' \u00b7 ');
+  if (extra) lines.push(extra);
+  return lines;
+}
+
+function activityCard(s, since, today, chat = null) {
   const effort = effortOf([s]);
   const avg = since ? avgSeconds([s], since, today) : null;
   const mins = avg === null ? null : Math.round(avg / 60);
@@ -371,7 +396,8 @@ function activityCard(s, since, today) {
         num(mins === null ? '\u2013' : String(mins), 'Min a day')),
       yesterdayLine(s),
       today ? el('div', { class: 'pc-today small' }, todaySoFar(s, today)) : null,
-      el('div', { class: 'pc-last muted small', title: s.last_active ? fmtTime(s.last_active) : '' }, lastPractice(s))),
+      el('div', { class: 'pc-last muted small', title: s.last_active ? fmtTime(s.last_active) : '' }, lastPractice(s)),
+      ...chatLines(chat).map((line, i) => el('div', { class: `pc-chat small${i ? ' muted' : ''}`, dir: 'auto' }, line))),
     subjectCard(s));
 }
 
@@ -425,7 +451,8 @@ export function stuckPanel(supabase, member, rows) {
 }
 
 // One student: their name, then a card for each of their activities, nearest test first.
-function studentGroup(member, data, stuck = [], supabase = null) {
+function studentGroup(member, data, stuck = [], supabase = null, chat = []) {
+  const chatOf = new Map((chat || []).map((c) => [c.path_id, c]));
   const name = firstName(member);
   const subjects = (data?.subjects || []).slice()
     .sort((a, b) => (a.test?.days_left ?? 1e9) - (b.test?.days_left ?? 1e9));
@@ -438,7 +465,7 @@ function studentGroup(member, data, stuck = [], supabase = null) {
     supabase ? stuckPanel(supabase, member, stuck) : null,
     !data ? el('section', { class: 'panel' }, el('p', { class: 'muted' }, 'This couldn\u2019t be loaded.'))
       : !subjects.length ? el('section', { class: 'panel' }, el('p', { class: 'muted' }, `${name} isn\u2019t a student on your paths yet.`))
-        : subjects.map((s) => activityCard(s, data.tracking_since, data.today)));
+        : subjects.map((s) => activityCard(s, data.tracking_since, data.today, chatOf.get(s.id))));
 }
 
 // paths: the learning paths this person is a parent on (from loadActivities). One that no
@@ -459,18 +486,22 @@ export function drawParentTab(supabase, kids, paths = [], onRefresh = null) {
   const waiting = paths.filter((a) => !followed.has(a.id));
   // The written answers out of tries are extra: if they can't load (before 0048), the cards still show.
   Promise.all(kids.map(async (k) => {
-    const [res, stuck] = await Promise.all([
+    // The chat stats (0050) are extra too.
+    const [res, stuck, chat] = await Promise.all([
       supabase.rpc('school_dashboard', { p_user: k.member.user_id }),
-      supabase.rpc('learn_written_stuck', { p_user: k.member.user_id }).then((r) => r, () => ({ data: [] }))]);
-    return { k, res, stuck: Array.isArray(stuck.data) ? stuck.data : [] };
+      supabase.rpc('learn_written_stuck', { p_user: k.member.user_id }).then((r) => r, () => ({ data: [] })),
+      supabase.rpc('path_chat_stats', { p_user: k.member.user_id }).then((r) => r, () => ({ data: [] }))]);
+    return { k, res, stuck: Array.isArray(stuck.data) ? stuck.data : [], chat: Array.isArray(chat.data) ? chat.data : [] };
   }))
     .then((all) => {
-      body.replaceChildren(refreshBar(), ...all.map(({ k, res, stuck }) => studentGroup(k.member, res.data || null, stuck, supabase)),
+      body.replaceChildren(refreshBar(), ...all.map(({ k, res, stuck, chat }) => studentGroup(k.member, res.data || null, stuck, supabase, chat)),
         waiting.length ? waitingGroup(waiting) : '',
         el('p', { class: 'muted small center' },
           'Tap a card for its details. Closed questions are multiple choice (practice and tests); open questions '
           + 'are written answers that came back checked. Effort is the share of the plan done on the days so far; '
-          + 'minutes are a daily average, counted while a learning screen is open and in use.'));
+          + 'minutes are a daily average, counted while a learning screen is open and in use. '
+          + '\uD83D\uDCAC lines count the path\u2019s chat: questions asked, and answers in \u201cpractise me in a conversation\u201d '
+          + 'as the tutor judged them; chat minutes run from the first to the last message of each sitting.'));
     });
   return body;
 }
