@@ -91,6 +91,7 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
   let mapSection = null;
   let dayFilter;           // the day the map shows ("YYYY-MM-DD"), 'ideas', or null for all; undefined: not chosen yet
   let refreshMap = () => {}; // redraws the day chips and the pins after dayFilter changes
+  let pickDay = () => {};    // a day's name tapped in the list: that day on the map
   let planItems = [];        // the plan as last drawn, for the translator's "where" list
   let tab = 'plan';          // 'plan', 'files' (every file, by date) or 'todo' (the to-do list)
   let todos = [];            // the trip's to-dos (trip_todos); todosOk is false before 0032 ran
@@ -247,7 +248,11 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
       const label = dayLabel(day);
       return el('section', { class: 'panel tday' + (day === today ? ' today' : ''), 'data-day': day },
         el('div', { class: 'tday-head' },
-          el('div', {},
+          // A day with places on the map: tapping its name shows that day there, like its pin.
+          el(stops.some((s) => s.day === day) ? 'button' : 'div', stops.some((s) => s.day === day) ? {
+            type: 'button', class: 'tday-pick', 'aria-pressed': String(dayFilter === day),
+            'aria-label': `Show ${label} on the map`, onclick: () => pickDay(day),
+          } : {},
             el('div', { class: 'tday-num' },
               hasPlaces ? el('span', { class: 'tdot', style: `--c:${dayColor(index)}`, 'aria-hidden': 'true' }) : null,
               label, day === today ? el('span', { class: 'tnow' }, 'Today') : null),
@@ -448,7 +453,7 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
       const chip = (value, text, color) => el('button', {
         type: 'button', class: 'tchip', 'aria-pressed': String(dayFilter === value),
         style: color ? `--c:${color}` : null,
-        onclick: () => { dayFilter = value; drawChips(); showStops({ pan: true }); },
+        onclick: () => { dayFilter = value; drawChips(); markDays(); showStops({ pan: true }); },
       }, text);
       // replaceChildren is the browser's own: unlike el(), it writes a null as the text "null".
       chips.replaceChildren(...[
@@ -481,13 +486,22 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
     const openDay = (day) => {
       dayFilter = day;
       drawChips();
+      markDays();
       showStops({ pan: true });
       // Beside the map (a wide screen), the list goes to that day too.
       if (wideScreen()) [...view.querySelectorAll('.tday[data-day]')].find((p) => p.dataset.day === day)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     };
     if (dayFilter !== null && dayFilter !== 'ideas' && !chipDays.includes(dayFilter)) dayFilter = null;
     drawChips();
-    refreshMap = () => { drawChips(); showStops(); };
+    refreshMap = () => { drawChips(); markDays(); showStops(); };
+    // A day's name tapped in the list: that day on the map; on a phone the map comes into view.
+    pickDay = (day) => {
+      dayFilter = day;
+      drawChips();
+      markDays();
+      showStops({ pan: true });
+      if (!wideScreen()) box.closest('.tmap')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
 
     const findButton = canPlan && missing.length
       ? el('button', { type: 'button', class: 'secondary small', onclick: (e) => findMissing(e.currentTarget, missing) },
@@ -550,6 +564,13 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
   // A place's details are open in the panel beside the list (a wide screen, the plan).
   function paneOpen() {
     return !!pageId && section === 'trip' && tab === 'plan' && wideScreen();
+  }
+
+  // The day names in the list show which day the map is on.
+  function markDays() {
+    view.querySelectorAll('.tday[data-day] .tday-pick').forEach((b) => {
+      b.setAttribute('aria-pressed', String(b.closest('.tday').dataset.day === dayFilter));
+    });
   }
 
   // The map stands beside the list (styles.css, same width).

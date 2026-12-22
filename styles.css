@@ -258,6 +258,10 @@ select { width: 100%; border: 1px solid var(--line); background: var(--card); co
 .tday-head button { width: auto; flex: 0 0 auto; }
 .tday-num { font-weight: 700; }
 .tday-date { font-size: .85rem; color: var(--muted); }
+.tday-head .tday-pick { flex: 1 1 auto; width: auto; min-width: 0; margin: 0; padding: 4px 8px; margin-inline-start: -8px; border: 0;
+                        border-radius: 10px; background: transparent; color: inherit; text-align: start; font-weight: 400; cursor: pointer; }
+.tday-head .tday-pick:hover { background: var(--accent-soft); }
+.tday-head .tday-pick[aria-pressed="true"] { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
 .tnow { margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: var(--accent); color: #fff; font-size: .75rem; }
 .tempty { margin: 8px 0 0; color: var(--muted); font-size: .9rem; }
 .tlist { list-style: none; margin: 8px 0 0; padding: 0 0 0 4px; border-left: 2px solid rgba(14,165,233,.45); }
