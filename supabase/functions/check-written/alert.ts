@@ -10,9 +10,9 @@
 // When that check was the last try (0048), it says so, and that more tries can be given on the Parent tab:
 //
 //   📝 ליואב נגמרו הניסיונות בשאלה פתוחה
-//   Math · ציון 60/100 · 3 מתוך 3 ניסיונות
+//   Math · ציון 60/100 · 10 מתוך 10 ניסיונות
 //   מקבילית
-//   אפשר לתת עוד 3 ניסיונות בלשונית ההורים
+//   אפשר לתת עוד ניסיונות בלשונית ההורים
 
 export type Alert = {
   work_id: number; checks: number; grade: number | null; verdict?: string | null;
@@ -35,7 +35,7 @@ export function alertText(a: Alert): { title: string; body: string; tag: string;
     const result = a.grade !== null && a.grade !== undefined ? `ציון ${a.grade}/100` : (NO_GRADE[a.verdict || ""] || "בלי ציון");
     const lines = [`${RLM}${a.path || "שאלה פתוחה"} · ${result} · ${a.checks} מתוך ${a.tries ?? a.checks} ניסיונות`];
     if (a.lesson) lines.push(`${RLM}${a.lesson}`);
-    lines.push(`${RLM}אפשר לתת עוד 3 ניסיונות בלשונית ההורים`);
+    lines.push(`${RLM}אפשר לתת עוד ניסיונות בלשונית ההורים`);
     return {
       title: `\uD83D\uDCDD ל${studentFirstName(a)} נגמרו הניסיונות בשאלה פתוחה`,
       body: lines.join("\n"),

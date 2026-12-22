@@ -415,8 +415,8 @@ function waitingGroup(paths) {
           a.subject ? el('div', { class: 'sub' }, a.subject) : null))))));
 }
 
-// Written (open) answers that ran out of tries (0048): each can be sent for checking 3 times, and then
-// it waits for a parent. Each row says which question and how it went, with a button for 3 more tries.
+// Written (open) answers that ran out of tries (0048): each can be sent for checking 10 times (0049), and then
+// it waits for a parent. Each row says which question and how it went, with a button for 10 more tries.
 const NO_GRADE = { unreadable: 'photo not readable', needs_review: 'not checked for sure' };
 export function stuckText(w) {
   const result = w.grade !== null && w.grade !== undefined ? `last grade ${w.grade}/100` : (NO_GRADE[w.verdict] || 'no grade');
@@ -429,17 +429,17 @@ export function stuckPanel(supabase, member, rows) {
   return el('section', { class: 'panel p-stuck' },
     el('h3', {}, `\u26A0\uFE0F ${name} is out of tries on ${rows.length === 1 ? 'a written question' : `${rows.length} written questions`}`),
     el('p', { class: 'muted small' },
-      `A written answer can be sent for checking 3 times. After that, ${name} can\u2019t send it again until you give more tries.`),
+      `A written answer can be sent for checking 10 times. After that, ${name} can\u2019t send it again until you give more tries.`),
     el('ul', { class: 'list' }, rows.map((w) => {
       const note = el('div', { class: 'small', role: 'status' });
       const give = el('button', { type: 'button', class: 'small', onclick: async () => {
         give.disabled = true;
         give.textContent = 'Giving\u2026';
         const { error } = await supabase.rpc('learn_written_more_tries', { p_id: w.id });
-        if (error) { give.disabled = false; give.textContent = 'Give 3 more tries'; note.textContent = error.message; return; }
+        if (error) { give.disabled = false; give.textContent = 'Give 10 more tries'; note.textContent = error.message; return; }
         give.remove();
-        note.textContent = `Done: ${name} can send this answer 3 more times.`;
-      } }, 'Give 3 more tries');
+        note.textContent = `Done: ${name} can send this answer 10 more times.`;
+      } }, 'Give 10 more tries');
       return el('li', { class: 'item' },
         el('div', { class: 'body' },
           el('div', { class: 'title' }, [w.path, w.lesson].filter(Boolean).join(' \u00b7 ')),
