@@ -80,7 +80,8 @@ const hhmm = (t) => (t ? t.slice(0, 5) : '');
 
 // box: an empty element for the map. Returns a controller:
 //   show(stops)   draw these stops (from places.mapStops) and fit them in view
-//   focus(id)     centre on one item's pin and open it
+//   focus(id)     pan to one item's pin (never zooming), mark it and open it
+//   select(id)    mark one item's pin (or none)
 //   pick(onPick)  planners: the next tap on the map is a spot, onPick({ lat, lng }); returns cancel()
 //   locate()      show where this phone is (asks for permission on first use)
 //   people(list)  the people sharing where they are (trip-people.js), over the plan's pins
@@ -90,7 +91,11 @@ const hhmm = (t) => (t ? t.slice(0, 5) : '');
 // filesOf(id) -> { count, passes } for a plan item's files (trip-files.js); onOpenFiles(item)
 // opens them. A pin with files carries a small 📎 (or 🎫 for a ticket). onOpenItem(item) opens the
 // item's own page (trip.js), from "Open" in its popup.
-export async function makeTripMap(box, { onMovePin, filesOf = () => null, onOpenFiles = null, onOpenItem = null, onSelect = null } = {}) {
+// Zoom is the person's: the map sets it once, when it first shows (or from view, the
+// zoom and spot they left it at), and after that only pans. onView({ lat, lng, zoom })
+// hears every move, so the next map can open where they left this one.
+export async function makeTripMap(box, { onMovePin, filesOf = () => null, onOpenFiles = null, onOpenItem = null, onSelect = null,
+  view = null, onView = null } = {}) {
   const L = await loadLeaflet();
   const map = L.map(box, { zoomControl: true, attributionControl: true, maxZoom: 19 });
   map.setView([20, 0], 2);
@@ -112,6 +117,24 @@ export async function makeTripMap(box, { onMovePin, filesOf = () => null, onOpen
   const people = L.layerGroup().addTo(map);
   const folks = new Map(); // user id -> marker
   let me = null;
+  let placed = false;   // the map has its first view; from now on only the person zooms
+  let selected = null;  // the item whose pin is marked
+  if (view && Number.isFinite(view.lat) && Number.isFinite(view.lng) && Number.isFinite(view.zoom)) {
+    map.setView([view.lat, view.lng], view.zoom);
+    placed = true;
+  }
+  map.on('moveend', () => {
+    if (!placed || !onView) return;
+    const c = map.getCenter();
+    onView({ lat: c.lat, lng: c.lng, zoom: map.getZoom() });
+  });
+  const mark = () => {
+    for (const [pid, m] of pins) {
+      const el2 = m.getElement?.();
+      el2?.classList.toggle('mpin-sel', pid === selected);
+      if (pid === selected) m.setZIndexOffset?.(1500);
+    }
+  };
   // Leaflet measures its box when it starts; the box may not have had its size yet.
   setTimeout(() => map.invalidateSize(), 0);
 
@@ -164,7 +187,8 @@ export async function makeTripMap(box, { onMovePin, filesOf = () => null, onOpen
   }
 
   return {
-    show(stops) {
+    // pan: centre on these stops, at the zoom the person has (a day chosen on the map).
+    show(stops, { pan = false } = {}) {
       layer.clearLayers();
       pins.clear();
       const byDay = new Map();
@@ -185,21 +209,37 @@ export async function makeTripMap(box, { onMovePin, filesOf = () => null, onOpen
           color: dayStops[0].color, weight: 3, opacity: 0.6, dashArray: '6 8', interactive: false,
         }).addTo(layer);
       }
-      if (stops.length === 1) map.setView([stops[0].lat, stops[0].lng], 14);
-      else if (stops.length > 1) map.fitBounds(L.latLngBounds(stops.map((s) => [s.lat, s.lng])), { padding: [36, 36], maxZoom: 15 });
+      mark();
+      if (!stops.length) return;
+      const bounds = L.latLngBounds(stops.map((s) => [s.lat, s.lng]));
+      if (!placed) {
+        // The one time the map picks a zoom: its first view, to show these stops.
+        if (stops.length === 1) map.setView([stops[0].lat, stops[0].lng], 14);
+        else map.fitBounds(bounds, { padding: [36, 36], maxZoom: 15 });
+        placed = true;
+      } else if (pan) {
+        map.panTo(bounds.getCenter());
+      }
+    },
+    // Marks one item's pin (the place that's open, or the one tapped), or none.
+    select(id) {
+      selected = id || null;
+      mark();
     },
     // Lights up one pin (a row pointed at in the list beside the map), or none.
     highlight(id) {
       for (const [pid, m] of pins) {
         const hot = pid === id;
         m.getElement()?.classList.toggle('mpin-hot', hot);
-        m.setZIndexOffset(hot ? 2000 : 0);
+        m.setZIndexOffset(hot ? 2000 : pid === selected ? 1500 : 0);
       }
     },
     focus(id) {
       const m = pins.get(id);
       if (!m) return false;
-      map.setView(m.getLatLng(), Math.max(map.getZoom(), 15));
+      selected = id;
+      mark();
+      map.panTo(m.getLatLng());
       m.openPopup();
       return true;
     },
@@ -218,13 +258,13 @@ export async function makeTripMap(box, { onMovePin, filesOf = () => null, onOpen
           if (me) me.remove();
           me = L.circleMarker(at, { radius: 8, color: '#fff', weight: 3, fillColor: '#2563eb', fillOpacity: 1 })
             .bindTooltip('You are here').addTo(map);
-          map.setView(at, Math.max(map.getZoom(), 15));
+          map.panTo(at);
           resolve();
         }, () => reject(new Error('Location is off for this site')), { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
       });
     },
     // People on the trip who share where they are (trip-people.js): a round pin with
-    // their initials, greyed when the spot is old. fit: zoom to show them all.
+    // their initials, greyed when the spot is old. fit: show them all, on the map's first view.
     people(list, { fit = false } = {}) {
       people.clearLayers();
       folks.clear();
@@ -237,14 +277,16 @@ export async function makeTripMap(box, { onMovePin, filesOf = () => null, onOpen
           L.circle([p.lat, p.lng], { radius: p.accuracy_m, color: p.color, weight: 1, opacity: 0.5, fillOpacity: 0.08, interactive: false }).addTo(people);
         }
       }
-      if (!fit || !list.length) return;
+      // fit: only for the map's first view; after that the zoom is the person's.
+      if (!fit || !list.length || placed) return;
       if (list.length === 1) map.setView([list[0].lat, list[0].lng], 15);
       else map.fitBounds(L.latLngBounds(list.map((p) => [p.lat, p.lng])), { padding: [40, 40], maxZoom: 16 });
+      placed = true;
     },
     focusPerson(id) {
       const m = folks.get(id);
       if (!m) return false;
-      map.setView(m.getLatLng(), Math.max(map.getZoom(), 16));
+      map.panTo(m.getLatLng());
       m.openPopup();
       return true;
     },
