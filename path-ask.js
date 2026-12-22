@@ -4,20 +4,26 @@
 // materials added to it (supabase/functions/path-ask). The + on the side adds photos, camera
 // shots or PDFs to the path's materials (path-files.js).
 //
+// "🎓 תרגלו אותי בשיחה" switches the chat to tutor mode: Claude asks one question at a time from
+// the path's material, the student answers in their own words, gets feedback and the next question
+// (mode "tutor" in path-ask). "יציאה" goes back to plain questions.
+//
 // The conversation lives on this page while it is open (kept when the page is drawn again, gone
 // on reload); the server keeps no questions or answers.
 import { el } from './ui.js';
 import { attachInputs } from './trip-files.js';
 
-const chats = new Map();   // path id -> { turns: [{ role, text, topic_ids }], open, left }
+const chats = new Map();   // path id -> { turns: [{ role, text, topic_ids }], open, left, mode }
 const HISTORY = 6;         // earlier turns sent along, for follow-up questions
+const TUTOR_HISTORY = 24;  // a practice conversation needs more of itself
+const TUTOR_START = 'בוא נתרגל למבחן. תשאל אותי שאלות על החומר, אחת בכל פעם, ותגיד לי מה טוב ומה חסר בתשובות שלי.';
 
 export const ADD_WORDS = {
   title: 'להוסיף חומר', cancel: 'ביטול', photos: 'תמונות', camera: 'מצלמה', files: 'קבצים (PDF או תמונות)', dir: 'rtl',
 };
 
 function chatOf(pathId) {
-  if (!chats.has(pathId)) chats.set(pathId, { turns: [], open: true, left: null });
+  if (!chats.has(pathId)) chats.set(pathId, { turns: [], open: true, left: null, mode: 'ask' });
   return chats.get(pathId);
 }
 
@@ -41,24 +47,39 @@ export function pathAskBar(ctx) {
   const topics = ctx.topics || new Map();
 
   const log = el('div', { class: 'ask-turns', 'aria-live': 'polite' });
+  const title = el('span', {});
+  const clear = el('button', {
+    type: 'button', class: 'secondary small', 'aria-label': 'להתחיל מחדש',
+    onclick: () => { chat.turns = []; drawLog(); },
+  }, 'ניקוי');
+  const leave = el('button', {
+    type: 'button', class: 'secondary small', 'aria-label': 'לצאת מהתרגול בשיחה',
+    onclick: () => setMode('ask'),
+  }, 'יציאה');
   const panel = el('div', { class: 'ask-log' },
     el('div', { class: 'ask-head' },
-      el('span', {}, '\uD83D\uDCAC שאלו על החומר'),
+      title,
       el('button', {
-        type: 'button', class: 'secondary small', 'aria-label': 'להסתיר את התשובות',
+        type: 'button', class: 'secondary small', 'aria-label': 'להסתיר את השיחה',
         onclick: () => { chat.open = false; drawLog(); },
       }, 'הסתרה'),
-      el('button', {
-        type: 'button', class: 'secondary small', 'aria-label': 'להתחיל מחדש',
-        onclick: () => { chat.turns = []; drawLog(); },
-      }, 'ניקוי')),
+      clear, leave),
     log);
+  // Starts a practice conversation; shown while the chat is in plain question mode.
+  const practise = el('button', {
+    type: 'button', class: 'tchip ask-tutor', onclick: () => setMode('tutor'),
+  }, '\uD83C\uDF93 תרגלו אותי בשיחה');
 
-  const input = el('input', {
-    type: 'text', class: 'ask-input', maxlength: '500', enterkeyhint: 'send', autocomplete: 'off', dir: 'auto',
-    placeholder: 'שאלו על החומר\u2026', 'aria-label': 'שאלו על החומר',
+  const input = el('textarea', {
+    class: 'ask-input', maxlength: '1500', enterkeyhint: 'send', autocomplete: 'off', dir: 'auto', rows: 1,
     onfocus: () => { if (!chat.open && chat.turns.length) { chat.open = true; drawLog(); } },
+    oninput: () => fit(),
+    // Enter sends (as in a chat); Shift+Enter is a new line.
+    onkeydown: (e) => {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); }
+    },
   });
+  const fit = () => { input.style.height = 'auto'; input.style.height = `${Math.min(input.scrollHeight, 132)}px`; };
   const send = el('button', { type: 'submit', class: 'ask-send', 'aria-label': 'שליחה' }, '\u2191');
   const add = el('button', { type: 'button', class: 'secondary ask-add', 'aria-label': 'להוסיף חומר: תמונות, מצלמה או קבצים' }, '+');
   const picker = attachInputs(async (picked) => {
@@ -78,33 +99,57 @@ export function pathAskBar(ctx) {
       chips.length ? el('div', { class: 'ask-items' }, ...chips) : null);
   }
 
+  function drawMode() {
+    const tutor = chat.mode === 'tutor';
+    title.textContent = tutor ? '\uD83C\uDF93 תרגול בשיחה' : '\uD83D\uDCAC שאלו על החומר';
+    leave.hidden = !tutor;
+    clear.hidden = tutor;
+    practise.hidden = tutor;
+    input.placeholder = tutor ? 'כתבו תשובה, או בקשו הסבר\u2026' : 'שאלו על החומר\u2026';
+    input.setAttribute('aria-label', tutor ? 'התשובה שלכם' : 'שאלו על החומר');
+  }
+
+  // Tutor mode starts a fresh conversation, with Claude asking first; leaving it clears the practice.
+  function setMode(mode) {
+    if (send.disabled) return;
+    chat.mode = mode;
+    chat.turns = [];
+    drawMode();
+    drawLog();
+    if (mode === 'tutor') submit(TUTOR_START);
+  }
+
   function drawLog() {
     const show = chat.open && chat.turns.length > 0;
     panel.hidden = !show;
     const fewLeft = chat.left !== null && chat.left <= 5 && chat.turns.length > 0;
     log.replaceChildren(...chat.turns.map(bubble), ...(fewLeft
-      ? [el('p', { class: 'ask-left muted' }, chat.left === 0 ? 'לא נשארו היום שאלות במסלול הזה.'
-        : chat.left === 1 ? 'נשארה היום שאלה אחת במסלול הזה.' : `נשארו היום ${chat.left} שאלות במסלול הזה.`)]
+      ? [el('p', { class: 'ask-left muted' }, chat.left === 0 ? 'לא נשארו היום הודעות במסלול הזה.'
+        : chat.left === 1 ? 'נשארה היום הודעה אחת במסלול הזה.' : `נשארו היום ${chat.left} הודעות במסלול הזה.`)]
       : []));
     if (show) log.scrollTop = log.scrollHeight;
   }
 
-  async function onSubmit(e) {
+  function onSubmit(e) {
     e.preventDefault();
-    const question = input.value.trim();
+    submit(input.value.trim(), true);
+  }
+
+  async function submit(question, typed = false) {
     if (!question || send.disabled) return;
+    const tutor = chat.mode === 'tutor';
     const history = chat.turns.filter((t) => !t.error && !t.wait)
-      .map((t) => ({ role: t.role, text: t.text })).slice(-HISTORY);
+      .map((t) => ({ role: t.role, text: t.text })).slice(-(tutor ? TUTOR_HISTORY : HISTORY));
     chat.turns.push({ role: 'user', text: question });
-    const waiting = { role: 'assistant', text: 'מחפשים בחומר\u2026', wait: true };
+    const waiting = { role: 'assistant', text: tutor ? 'רגע\u2026' : 'מחפשים בחומר\u2026', wait: true };
     chat.turns.push(waiting);
     chat.open = true;
-    input.value = '';
+    if (typed) { input.value = ''; fit(); }
     send.disabled = true;
     drawLog();
     try {
       const out = await ask(supabase, {
-        path_id: pathId, question, history,
+        path_id: pathId, question, history, mode: tutor ? 'tutor' : 'ask',
         tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
       });
       Object.assign(waiting, { text: out.answer, topic_ids: out.topic_ids || [], wait: false });
@@ -112,17 +157,20 @@ export function pathAskBar(ctx) {
     } catch (err) {
       Object.assign(waiting, { text: err.message, wait: false, error: true });
       if (err.code === 'limit') chat.left = 0;
-      if (!input.value) input.value = question;
+      if (typed && !input.value) { input.value = question; fit(); }
     } finally {
       send.disabled = false;
       drawLog();
     }
   }
 
+  const form = el('form', { class: 'ask-bar', onsubmit: onSubmit }, add, input, send);
+  drawMode();
   drawLog();
   const root = el('div', { class: 'ask path-ask', dir: 'rtl', lang: 'he' },
     panel,
-    el('form', { class: 'ask-bar', onsubmit: onSubmit }, add, input, send),
+    el('div', { class: 'ask-starters' }, practise),
+    form,
     picker.inputs);
   // The materials panel's own "+ להוסיף חומר" opens the same menu.
   root.openAdd = () => picker.open();

@@ -1,7 +1,9 @@
 // flawless: "Ask about the material" on a learning path (server side).
 //
 // A learning path's page calls this with the signed-in person's token and
-//   { path_id, question, history: [{role, text}], tz }  ->  { answer, topic_ids, left }
+//   { path_id, question, history: [{role, text}], tz, mode? }  ->  { answer, topic_ids, left }
+// mode "tutor" ("תרגלו אותי בשיחה"): Claude leads a practice conversation, one question at a time, with
+// the path's written questions and model answers too (0048), and a longer history.
 // or { path_id, action: "status" }                      ->  { on, left }
 //
 // Anyone on the path (a student or a parent) or the admin may ask: public.path_ask_allowed, run
@@ -18,7 +20,8 @@
 // Secrets (Supabase: Edge Functions > Secrets):
 //   ANTHROPIC_API_KEY   the same key check-written and trip-ask use; without it the chat says it's off
 //   PATH_ASK_MODEL      optional, default claude-haiku-5-5
-//   PATH_ASK_DAILY      optional, default 40 (questions per path per 24 hours)
+//   PATH_ASK_DAILY      optional, default 150 (messages per path per 24 hours; a practice conversation
+//                       is one message per answer)
 // SUPABASE_URL, SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY are provided by Supabase.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import Anthropic from "npm:@anthropic-ai/sdk";
@@ -27,7 +30,7 @@ import { extractText, getDocumentProxy } from "npm:unpdf@3.1.0";
 import { encodeBase64 } from "jsr:@std/encoding@1/base64";
 import {
   ASK_PROMPT, ASK_SCHEMA, buildContext, buildMessages, cleanHistory, clip, type Context, type FileRow, isPdf,
-  isPicture, MAX_QUESTION, READ_PROMPT, readable, readAnswer, todayIn, topicIds,
+  isPicture, MAX_QUESTION, MAX_TUTOR_HISTORY, READ_PROMPT, readable, readAnswer, todayIn, topicIds, TUTOR_PROMPT,
 } from "./ask.ts";
 
 const CORS = {
@@ -156,7 +159,8 @@ Deno.serve(async (req: Request) => {
   if (!UUID.test(pathId)) return fail(400, "bad_request", "Bad request");
   if (!(await mayAsk(token, pathId))) return fail(403, "not_on_path", "רק מי שרשום למסלול יכול לשאול עליו.");
 
-  const limit = num("PATH_ASK_DAILY", 40);
+  const limit = num("PATH_ASK_DAILY", 150);
+  const tutor = body.mode === "tutor";
   const on = !!env("ANTHROPIC_API_KEY");
   if (body.action === "status") return reply(200, { on, left: Math.max(0, limit - await usedToday(pathId)) });
   if (!on) return fail(503, "ask_off", "השאלות עוד לא מופעלות.");
@@ -168,21 +172,21 @@ Deno.serve(async (req: Request) => {
     p_path: pathId, p_user: who.user.id, p_limit: limit,
   });
   if (claimError) return fail(500, "failed", "משהו השתבש.");
-  if (claim === null) return fail(429, "limit", `במסלול הזה כבר נשאלו ${limit} שאלות ב-24 השעות האחרונות. אפשר לנסות שוב מאוחר יותר.`);
+  if (claim === null) return fail(429, "limit", `במסלול הזה כבר נשלחו ${limit} הודעות ב-24 השעות האחרונות. אפשר לנסות שוב מאוחר יותר.`);
 
   const tally: Tally = { in: 0, out: 0 };
   try {
     const { data: ctx, error } = await service.rpc("path_ask_context", { p_path: pathId, p_user: who.user.id });
     if (error || !ctx) throw new Error("no path");
     await readNewFiles(ctx as Context, tally);
-    const context = buildContext(ctx as Context, todayIn(body.tz));
+    const context = buildContext(ctx as Context, todayIn(body.tz), tutor);
 
     const response = await client().messages.create({
       model: model(),
       max_tokens: 4000,
-      system: ASK_PROMPT,
+      system: tutor ? TUTOR_PROMPT : ASK_PROMPT,
       output_config: { effort: "low", format: { type: "json_schema", schema: ASK_SCHEMA } },
-      messages: buildMessages(context, cleanHistory(body.history), question),
+      messages: buildMessages(context, cleanHistory(body.history, tutor ? MAX_TUTOR_HISTORY : undefined), question),
     // deno-lint-ignore no-explicit-any
     } as any);
     count(tally, response.usage as Record<string, number>);

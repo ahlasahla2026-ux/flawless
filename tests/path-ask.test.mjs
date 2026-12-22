@@ -105,3 +105,22 @@ test('material name: the file\u2019s own, or a dated name for a camera shot', ()
   assert.equal(materialName({ name: 'image.jpg' }, new Date(2026, 11, 22, 9, 5)), 'צילום 22.12 09:05');
   assert.equal(materialName({ name: '' }, new Date(2026, 0, 3, 14, 30)), 'צילום 3.1 14:30');
 });
+
+test('tutor mode: written questions with model answers, only in tutor mode, capped', async () => {
+  const { MAX_WRITTEN, TUTOR_PROMPT, MAX_TUTOR_HISTORY } = await import('../supabase/functions/path-ask/ask.ts');
+  const withWritten = { ...ctx, written: [
+    { lesson: 'הגורמים למלחמה', question: 'הסבירו מהו אימפריאליזם', answer: '1. מרוץ למושבות', source: null },
+  ] };
+  assert.equal(JSON.parse(buildContext(withWritten, '2026-12-21')).written_questions, undefined, 'plain questions don\u2019t get them');
+  const t = JSON.parse(buildContext(withWritten, '2026-12-21', true));
+  assert.equal(t.written_questions.length, 1);
+  assert.equal(t.written_questions[0].model_answer, '1. מרוץ למושבות');
+  const many = { ...ctx, written: Array.from({ length: 200 }, (_, k) => ({ lesson: 'L', question: `q${k} ${'x'.repeat(500)}`, answer: 'y'.repeat(1500) })) };
+  const tm = JSON.parse(buildContext(many, '2026-12-21', true));
+  assert.ok(JSON.stringify(tm.written_questions).length <= MAX_WRITTEN + 10);
+  assert.ok(tm.written_questions.length > 0 && tm.written_questions.length < 200);
+  assert.match(TUTOR_PROMPT, /ONE question at a time/);
+  const long = Array.from({ length: 40 }, (_, k) => ({ role: k % 2 ? 'assistant' : 'user', text: `t${k}` }));
+  assert.equal(cleanHistory(long).length, 6);
+  assert.equal(cleanHistory(long, MAX_TUTOR_HISTORY).length, MAX_TUTOR_HISTORY);
+});
