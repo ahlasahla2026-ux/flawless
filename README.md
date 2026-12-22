@@ -75,6 +75,13 @@ After signing in:
   summary (prologue, then scenes); lines are paraphrases, not quotes from the class's translation. The plan:
   terms on Saturday 19.12 (one round), scene 2 on Sunday, scene 3 on Monday; the practice-test buttons are there
   any day.
+- **Data science: academy prep** prepares a 9th grader for the Ministry of Education's "Academy in High School"
+  track in data science (Sapir College's Introduction to Data Science, Statistics and Data Visualization). 4 lessons
+  (descriptive statistics, graphs and conclusions, English for data, interview practice), 13 topics with study
+  notes, 80 quick questions and 12 written questions with the coach, checked by AI with a data-science teacher's
+  rubric (bank subject `data`: calculations, English source passages answered in Hebrew, interview answers judged
+  on structure, not on personal facts). A light plan: two study days a week from 30.12.2026 (one round and a
+  written question), rest days in between (`{"kind": "rest"}`, 0045), and a self-check on 14.2.2027.
 - **Everyone else** first sees a **Join flawless** screen. Their request shows up in the admin's
   Requests tab. Once approved, they see the activities they're on, and nothing else.
 
@@ -234,6 +241,10 @@ Then redeploy (Deployments > ... > Redeploy) so the function picks them up.
    For the Literature path: [`0021_literature_antigone.sql`](supabase/migrations/0021_literature_antigone.sql)
    (made by `supabase/tools/literature_bank_sql.py` from `supabase/content/literature_antigone.json`; needs
    0013 and 0015, adds no tables), and deploy `check-written` again for the literature rubric.
+   For the data-science prep path: [`0045_plan_rest_days.sql`](supabase/migrations/0045_plan_rest_days.sql)
+   (rest days in a day plan) and [`0046_data_prep.sql`](supabase/migrations/0046_data_prep.sql) (made by
+   `supabase/tools/data_prep_sql.py` from `supabase/content/data_prep.json`), and deploy `check-written` again
+   for the data-science rubric.
    For reminders: [`0022_reminders.sql`](supabase/migrations/0022_reminders.sql), then deploy the edge function
    `send-reminders` with JWT verification off (`supabase functions deploy send-reminders --no-verify-jwt`); the
    workflow `.github/workflows/reminders.yml` calls it (see Reminders below).
