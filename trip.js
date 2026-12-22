@@ -92,13 +92,14 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
   let dayFilter;           // the day the map shows ("YYYY-MM-DD"), 'ideas', or null for all; undefined: not chosen yet
   let refreshMap = () => {}; // redraws the day chips and the pins after dayFilter changes
   let pickDay = () => {};    // a day's name tapped in the list: that day on the map
-  // On a phone the plan is one day per screen, swiped left and right under a map pinned at
-  // the top (the first screen is the whole trip, the last the ideas).
-  let swipeMode = false;     // this draw is the phone's swiped plan
-  let swipeKey;              // the screen shown: a day, null (the whole trip) or 'ideas'; undefined: not chosen yet
-  let swipeTo = null;        // turns to the screen of a day (a day pin or a day's name tapped)
-  let swipeInit = null;      // places the pages once they're on screen
-  let mapSetDay = null;      // the map shows that day (pan only) and marks it in the chips and the list
+  // On a phone the plan is two screens, the list and the map, swiped left and right (or
+  // picked at the top). What's chosen on one shows on the other.
+  let swipeMode = false;     // this draw is the phone's list | map
+  let phonePane = 'list';    // the screen shown: 'list' or 'map'
+  let paneGo = null;         // turns to a screen
+  let swipeInit = null;      // places the screens once they're on the page
+  let paneY = null;          // where the list was scrolled when the map took over
+  let listHot = null;        // what the map chose, to bring into view back on the list: { id } or { day }
   let planItems = [];        // the plan as last drawn, for the translator's "where" list
   let tab = 'plan';          // 'plan', 'files' (every file, by date) or 'todo' (the to-do list)
   let todos = [];            // the trip's to-dos (trip_todos); todosOk is false before 0032 ran
@@ -314,19 +315,12 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
     // A place open on a wide screen: its details in a panel between the list and the map
     // (like a maps app), and the map stays, on that place's day with the place marked.
     const pane = paneItem ? itemPage(seq, days, items, paneItem, { pane: true }) : null;
-    swipeMode = !wideNow && tab === 'plan' && days.length > 0;
-    swipeTo = null;
-    mapSetDay = null;
-    if (swipeMode) {
-      const keys = [null, ...days, ...(ideasPanel ? ['ideas'] : [])];
-      if (swipeKey === undefined) swipeKey = days.includes(today) ? today : null;
-      if (!keys.includes(swipeKey)) swipeKey = null;
-      dayFilter = swipeKey;
-    }
     const paneStop = paneItem ? stopOf.get(paneItem.id) : null;
     if (paneStop) dayFilter = paneStop.day || 'ideas';
     mapSection = hasPlaces && !showFiles && !showTodos && !showPeople
       ? mapPanel(seq, days, stops, missing, { markId: paneStop ? paneItem.id : null }) : null;
+    swipeMode = !wideNow && tab === 'plan' && !!mapSection;
+    paneGo = null;
     // A planner's chat box at the bottom: ask about the trip, and + to add photos,
     // camera shots or files (under "Not placed yet"; an item's own sheet adds straight to it).
     const bar = canPlan ? askBar({
@@ -355,7 +349,7 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
       })] : [
         // The plan: on a phone one column (not placed yet, map, days); on a wide screen
         // the days on the left and the map on the right, staying in view (styles.css).
-        swipeMode ? swipePlan({ items, days, dayPanels, ideasPanel, loosePanel }) :
+        swipeMode ? paneSwipe([loosePanel, ...dayPanels, ideasPanel]) :
         el('div', { class: 'tsplit' + (mapSection ? '' : ' no-map') + (pane ? ' with-pane' : '') },
           mapSection ? el('div', { class: 'tside' }, mapSection) : null,
           pane ? el('div', { class: 'tpanecol' }, pane) : null,
@@ -498,8 +492,7 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
     // map, faded, so the whole trip stays in view.
     const showStops = ({ pan = false } = {}) => {
       if (dayPins.length) {
-        // (A swiped-to day with no places: the whole trip.)
-        const focus = dayFilter === null || (dayFilter !== 'ideas' && !chipDays.includes(dayFilter)) ? null : dayFilter;
+        const focus = dayFilter === null ? null : dayFilter;
         mapCtl?.showDays(dayPins, { pan, focus, stops: focus === null ? [] : shown() });
       } else {
         const list = shown();
@@ -512,22 +505,21 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
       drawChips();
       markDays();
       showStops({ pan: true });
-      // Beside the map (a wide screen), the list goes to that day too; on a phone, its screen.
-      if (swipeMode) swipeTo?.(day);
+      // Beside the map (a wide screen), the list goes to that day too; on a phone, once it's back.
+      if (swipeMode) listHot = { day };
       else if (wideScreen()) [...view.querySelectorAll('.tday[data-day]')].find((p) => p.dataset.day === day)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     };
-    if (!swipeMode && dayFilter !== null && dayFilter !== 'ideas' && !chipDays.includes(dayFilter)) dayFilter = null;
-    mapSetDay = (key) => { dayFilter = key; drawChips(); markDays(); showStops({ pan: true }); };
+    if (dayFilter !== null && dayFilter !== 'ideas' && !chipDays.includes(dayFilter)) dayFilter = null;
     drawChips();
     refreshMap = () => { drawChips(); markDays(); showStops(); };
-    // A day's name tapped in the list: that day on the map; on a phone the map comes into view.
+    // A day's name tapped in the list: that day on the map; on a phone the map comes into view
+    // (with the list and map as two screens, the map waits there, on that day).
     pickDay = (day) => {
       dayFilter = day;
       drawChips();
       markDays();
       showStops({ pan: true });
-      if (swipeMode) swipeTo?.(day);
-      else if (!wideScreen()) box.closest('.tmap')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (!swipeMode && !wideScreen()) box.closest('.tmap')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     };
 
     const findButton = canPlan && missing.length
@@ -593,119 +585,83 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
     return !!pageId && section === 'trip' && tab === 'plan' && wideScreen();
   }
 
-  // The phone's plan: the map and a day header pinned at the top, and below them one screen
-  // per day, swiped left and right (native scroll snapping). The first screen is the whole
-  // trip, the last the ideas. Turning to a screen shows that day on the map: pan only.
-  function swipePlan({ items, days, dayPanels, ideasPanel, loosePanel }) {
-    const count = (d) => items.filter((i) => i.day === d).length;
-    const overview = el('section', { class: 'panel tover' },
-      el('div', { class: 'tday-head' }, el('div', {},
-        el('div', { class: 'tday-num' }, '\uD83D\uDDFA\uFE0F The whole trip'),
-        el('div', { class: 'tday-date' }, `${days.length === 1 ? '1 day' : `${days.length} days`} \u00b7 swipe for each day`))),
-      el('ul', { class: 'tover-list' }, days.map((d, i) => el('li', {},
-        el('button', { type: 'button', class: 'tover-day', onclick: () => turn(i + 1, { scroll: true }) },
-          el('span', { class: 'tdot', style: `--c:${dayColor(i)}`, 'aria-hidden': 'true' }),
-          el('span', { class: 'tover-name' }, dayLabel(d)),
-          el('span', { class: 'tover-date' }, dayFmt.format(isoToDate(d))),
-          el('span', { class: 'tover-count' }, count(d) ? (count(d) === 1 ? '1 item' : `${count(d)} items`) : ''))))));
-    // The map's note on places not on it yet (and Find) moves to the first screen, under the trip.
-    const foot = mapSection?.querySelector('.tmap-foot');
-    if (foot) overview.append(foot);
-    const pages = [
-      { key: null, title: 'The whole trip', sub: `${days.length} days`, node: [loosePanel, overview] },
-      ...days.map((d, i) => ({ key: d, title: dayLabel(d), sub: dayFmt.format(isoToDate(d)), node: [dayPanels[i]] })),
-      ...(ideasPanel ? [{ key: 'ideas', title: '\uD83D\uDCA1 Ideas', sub: 'No day yet', node: [ideasPanel] }] : []),
-    ];
-    const cards = pages.map((p) => el('div', { class: 'tcard', 'data-key': p.key ?? '' }, ...p.node));
-    const pager = el('div', { class: 'tswipe', dir: 'ltr', role: 'region', 'aria-label': 'Days: swipe left or right' }, ...cards);
-    const prev = el('button', { type: 'button', class: 'secondary small tswipe-prev', onclick: () => turn(idx - 1, { scroll: true }) });
-    const next = el('button', { type: 'button', class: 'secondary small tswipe-next', onclick: () => turn(idx + 1, { scroll: true }) });
-    const titleText = el('span', {});
-    const titleSub = el('small', {});
-    const title = el('button', { type: 'button', class: 'tswipe-title', 'aria-haspopup': 'dialog', onclick: chooser },
-      titleText, titleSub);
-    const head = el('div', { class: 'tswipe-head', dir: 'ltr' }, prev, title, next);
-    let idx = Math.max(0, pages.findIndex((p) => p.key === swipeKey));
+  // The phone's plan: two screens side by side, the list and the map, swiped left and right
+  // (native scroll snapping), or picked with List | Map at the top. A drag on the map moves
+  // the map, so from the map, swipe on its left edge strip or tap List. What's chosen on one
+  // shows on the other: a day or a place picked in the list is waiting on the map (pan only),
+  // and a pin or day tapped on the map is in view back on the list.
+  function paneSwipe(listNodes) {
+    const listCard = el('div', { class: 'tcard tcard-list', id: 'tpane-list', role: 'tabpanel', 'aria-label': 'List' }, ...listNodes);
+    const edge = el('div', { class: 'tmap-edge', title: 'Swipe right for the list', 'aria-hidden': 'true' });
+    const mapCard = el('div', { class: 'tcard tcard-map', id: 'tpane-map', role: 'tabpanel', 'aria-label': 'Map' }, mapSection, edge);
+    const cards = [listCard, mapCard];
+    const pager = el('div', { class: 'tswipe', dir: 'ltr' }, ...cards);
+    const mapDay = el('small', { class: 'tseg-day' });
+    const listBtn = el('button', { type: 'button', role: 'tab', class: 'tseg-btn', 'aria-controls': 'tpane-list', onclick: () => go('list', { scroll: true }) }, '\uD83D\uDCCB List');
+    const mapBtn = el('button', { type: 'button', role: 'tab', class: 'tseg-btn', 'aria-controls': 'tpane-map', onclick: () => go('map', { scroll: true }) }, '\uD83D\uDDFA\uFE0F Map', mapDay);
+    const seg = el('div', { class: 'tseg', role: 'tablist', 'aria-label': 'List or map' }, listBtn, mapBtn);
+    const wrap = el('div', { class: 'tplan-swipe' }, seg, pager);
+    const idx = () => (phonePane === 'map' ? 1 : 0);
+    const fit = () => { pager.style.height = `${cards[idx()].offsetHeight}px`; };
 
-    function drawHead() {
-      const before = pages[idx - 1];
-      const after = pages[idx + 1];
-      prev.textContent = before ? `\u2039 ${before.key === null ? 'All' : before.title}` : '\u2039';
-      prev.disabled = !before;
-      prev.setAttribute('aria-label', before ? `Back to ${before.title}` : 'No earlier day');
-      next.textContent = after ? `${after.title} \u203A` : '\u203A';
-      next.disabled = !after;
-      next.setAttribute('aria-label', after ? `On to ${after.title}` : 'No later day');
-      titleText.textContent = pages[idx].title;
-      titleSub.textContent = `${pages[idx].sub} \u00b7 ${idx + 1} of ${pages.length}`;
-    }
-    function fit() {
-      cards.forEach((c, k) => { if (k === idx) c.removeAttribute('inert'); else c.setAttribute('inert', ''); });
-      pager.style.height = `${cards[idx].offsetHeight}px`;
-    }
-    // scroll: also move the pages there (a button or a pin); a swipe has moved them already.
-    function turn(i, { scroll = false, smooth = true } = {}) {
-      const to = Math.min(pages.length - 1, Math.max(0, i));
-      const changed = to !== idx;
-      idx = to;
-      swipeKey = pages[idx].key;
-      drawHead();
+    // scroll: also move the screens there (a tap); a swipe has moved them already.
+    function go(pane, { scroll = false, smooth = true, first = false } = {}) {
+      const was = phonePane;
+      if (!first && was === 'list' && pane === 'map') paneY = window.scrollY;
+      phonePane = pane;
+      listBtn.setAttribute('aria-selected', String(pane === 'list'));
+      mapBtn.setAttribute('aria-selected', String(pane === 'map'));
+      cards.forEach((c, k) => { if (k === idx()) c.removeAttribute('inert'); else c.setAttribute('inert', ''); });
+      tripRoot?.classList.toggle('on-map-pane', pane === 'map');
       fit();
       if (scroll) {
-        const left = idx * pager.clientWidth;
+        const left = idx() * pager.clientWidth;
         if (pager.scrollTo) pager.scrollTo({ left, behavior: smooth ? 'smooth' : 'auto' }); else pager.scrollLeft = left;
       }
-      if (changed) { if (mapSetDay) mapSetDay(swipeKey); else dayFilter = swipeKey; }
-    }
-    function chooser() {
-      const { body, close } = openSheet('Go to a day');
-      body.append(el('div', { class: 'tswipe-grid' }, pages.map((p, k) => el('button', {
-        type: 'button', class: 'secondary tswipe-go', 'aria-current': k === idx ? 'true' : null,
-        onclick: () => { close(); turn(k, { scroll: true, smooth: false }); },
-      }, el('b', {}, p.key === null ? 'All' : p.title.replace(/^Day /, '')), el('small', {}, p.key === null ? 'days' : p.sub)))));
+      if (first || pane === was) return;
+      if (pane === 'map') {
+        // The map fills the screen under List | Map.
+        const top = wrap.getBoundingClientRect().top + window.scrollY;
+        if (window.scrollY > top || window.scrollY + window.innerHeight < top + 200) window.scrollTo(0, top);
+        requestAnimationFrame(() => mapCtl?.resize?.());
+      } else {
+        const hot = listHot;
+        listHot = null;
+        const target = hot?.id ? rowOf(hot.id)
+          : hot?.day ? [...listCard.querySelectorAll('.tday[data-day]')].find((p) => p.dataset.day === hot.day) : null;
+        if (target) target.scrollIntoView({ block: hot.id ? 'center' : 'start' });
+        else if (paneY != null) window.scrollTo(0, paneY);
+      }
     }
     let settle = null;
     pager.addEventListener('scroll', () => {
       clearTimeout(settle);
       settle = setTimeout(() => {
-        const i = Math.round(pager.scrollLeft / Math.max(1, pager.clientWidth));
-        if (i !== idx) turn(i); else fit();
+        const pane = Math.round(pager.scrollLeft / Math.max(1, pager.clientWidth)) ? 'map' : 'list';
+        if (pane !== phonePane) go(pane); else fit();
       }, 110);
     }, { passive: true });
-    swipeTo = (key) => { const k = pages.findIndex((p) => p.key === key); if (k >= 0 && k !== idx) turn(k, { scroll: true }); };
+    paneGo = (pane) => go(pane, { scroll: true });
     swipeInit = () => {
-      drawHead();
-      pager.scrollLeft = idx * pager.clientWidth;
-      fit();
-      stickAt = wrap.getBoundingClientRect().top + window.scrollY; // the wrapper isn't sticky: its own place
-      onPageScroll();
+      go(phonePane, { first: true });
+      pager.scrollLeft = idx() * pager.clientWidth;
+      markDays();
     };
     // A screen that grows or shrinks (a photo loading, a note opening): the pages follow it.
     if (typeof ResizeObserver === 'function') {
-      const ro = new ResizeObserver(() => { if (pager.isConnected) pager.style.height = `${cards[idx].offsetHeight}px`; else ro.disconnect(); });
+      const ro = new ResizeObserver(() => { if (pager.isConnected) fit(); else ro.disconnect(); });
       cards.forEach((c) => ro.observe(c));
     }
-    const stick = el('div', { class: 'tstick' }, mapSection, head);
-    const wrap = el('div', { class: 'tplan-swipe' }, stick, pager);
     return wrap;
   }
 
-  // Scrolling down a day on a phone: the pinned map shrinks to a strip (its box only: the
-  // zoom stays), and grows back at the top.
-  let stickAt = 0;
-  function onPageScroll() {
-    if (!swipeMode || !tripRoot?.isConnected) return;
-    const small = window.scrollY > stickAt + 24;
-    if (tripRoot.classList.contains('map-small') !== small) {
-      tripRoot.classList.toggle('map-small', small);
-      requestAnimationFrame(() => mapCtl?.resize?.());
-    }
-  }
   function onPageResize() {
     if (!swipeMode || !tripRoot?.isConnected) return;
     const pager = tripRoot.querySelector('.tswipe');
-    const k = [...(pager?.children || [])].findIndex((c) => !c.hasAttribute('inert'));
-    if (pager && k >= 0) { pager.scrollLeft = k * pager.clientWidth; pager.style.height = `${pager.children[k].offsetHeight}px`; }
+    if (!pager) return;
+    const k = phonePane === 'map' ? 1 : 0;
+    pager.scrollLeft = k * pager.clientWidth;
+    pager.style.height = `${pager.children[k].offsetHeight}px`;
   }
 
   // The day names in the list show which day the map is on.
@@ -713,6 +669,9 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
     view.querySelectorAll('.tday[data-day] .tday-pick').forEach((b) => {
       b.setAttribute('aria-pressed', String(b.closest('.tday').dataset.day === dayFilter));
     });
+    // The phone's Map button says which day the map is on.
+    const tag = view.querySelector('.tseg-day');
+    if (tag) tag.textContent = dayFilter === null || dayFilter === undefined ? '' : dayFilter === 'ideas' ? ' \u00b7 Ideas' : ` \u00b7 ${dayLabel(dayFilter)}`;
   }
 
   // The map stands beside the list (styles.css, same width).
@@ -727,6 +686,13 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
 
   // A pin tapped on the map beside the list: bring its row into view and mark it.
   function showRow(id) {
+    if (swipeMode) {
+      // The list is the other screen: mark the row, and bring it into view once it's back.
+      view.querySelectorAll('.titem.hot').forEach((r) => r.classList.remove('hot'));
+      rowOf(id)?.classList.add('hot');
+      listHot = { id };
+      return;
+    }
     if (!wideScreen()) return;
     const row = rowOf(id);
     if (!row) return;
@@ -744,14 +710,16 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
       dayFilter = day;
       refreshMap();
     }
-    if (!wideScreen() && !swipeMode) mapSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (swipeMode) paneGo?.('map');
+    else if (!wideScreen()) mapSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
     mapCtl.focus(stop.item.id);
   }
 
   // Admins: the next tap on the map is where this item is.
   function movePin(item) {
     if (!mapCtl || !mapSection) { toast('The map isn\u2019t ready yet', true); return; }
-    if (!wideScreen()) mapSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (swipeMode) paneGo?.('map');
+    else if (!wideScreen()) mapSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
     const banner = el('div', { class: 'tmap-pick', role: 'status' },
       el('span', {}, `Tap the map where \u201c${item.title}\u201d is`),
       el('button', { type: 'button', class: 'secondary small', onclick: () => { cancel(); banner.remove(); } }, 'Cancel'));
@@ -1031,14 +999,12 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
   }
   function stopListening() {
     window.removeEventListener('popstate', onPop);
-    window.removeEventListener('scroll', onPageScroll);
     window.removeEventListener('resize', onPageResize);
     view.removeEventListener('focusin', onFocusIn);
     view.removeEventListener('focusout', onFocusOut);
     wideQuery?.removeEventListener?.('change', onWidth);
   }
   window.addEventListener('popstate', onPop);
-  window.addEventListener('scroll', onPageScroll, { passive: true });
   window.addEventListener('resize', onPageResize);
   // Typing on a phone: the bar steps aside so the box sits right on the keyboard.
   const isTyping = (t) => t && (t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && !/^(button|checkbox|radio|file|range|submit|color)$/.test(t.type)) || t.isContentEditable);
