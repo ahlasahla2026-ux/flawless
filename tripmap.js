@@ -95,9 +95,11 @@ const hhmm = (t) => (t ? t.slice(0, 5) : '');
 // zoom and spot they left it at), and after that only pans. onView({ lat, lng, zoom })
 // hears every move, so the next map can open where they left this one.
 export async function makeTripMap(box, { onMovePin, filesOf = () => null, onOpenFiles = null, onOpenItem = null, onSelect = null,
-  view = null, onView = null } = {}) {
+  view = null, onView = null, wheelZoom = true } = {}) {
   const L = await loadLeaflet();
-  const map = L.map(box, { zoomControl: true, attributionControl: true, maxZoom: 19 });
+  // wheelZoom false: a small map inside a page that scrolls, where the mouse wheel should
+  // scroll the page past it (zoom with + and −, or by pinching).
+  const map = L.map(box, { zoomControl: true, attributionControl: true, maxZoom: 19, scrollWheelZoom: wheelZoom });
   map.setView([20, 0], 2);
   // English labels when this phone can draw them; otherwise OpenStreetMap's picture tiles.
   let base = null;

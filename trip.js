@@ -740,6 +740,7 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
         const dayStops = mapStops(items, days).stops.filter((st) => (st.day || null) === (stop.day || null));
         makeTripMap(box, {
           onMovePin: null,
+          wheelZoom: false,
           view: { lat: stop.lat, lng: stop.lng, zoom: mapView?.zoom ?? 14 },
           onView: (v) => { mapView = { ...(mapView || v), zoom: v.zoom }; },
           onOpenItem: (it) => { if (it.id !== i.id) itemView(days, it); },
