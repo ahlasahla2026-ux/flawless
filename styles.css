@@ -962,3 +962,19 @@ body:has(.trip.has-nav) .toast { bottom: calc(58px + env(safe-area-inset-bottom)
 
 /* The place that's open, or was tapped: its pin stays marked on the map. */
 .mpin-sel .mpin { transform: rotate(-45deg) scale(1.3); box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--accent), 0 2px 8px rgba(0,0,0,.4); }
+
+/* A learning path's chat box ("שאלו על החומר", path-ask.js) and its materials (path-files.js).
+   The page is right to left, so the bubbles' corners are mirrored. On a wide screen the box stays
+   under the path's column, as a floating bar, instead of in the corner like the trip's. */
+.learn.with-ask { padding-bottom: 96px; }
+.path-ask .ask-q { border-bottom-right-radius: 16px; border-bottom-left-radius: 4px; }
+.path-ask .ask-a { border-bottom-left-radius: 16px; border-bottom-right-radius: 4px; }
+.learn .materials summary { display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 700; }
+.learn .materials .flist { margin-top: 8px; }
+.learn .materials .fadd { width: auto; margin-top: 10px; }
+@media (min-width: 1024px) {
+  .path-ask { left: 0; right: 0; width: auto; bottom: 24px; padding: 0 24px; }
+  .path-ask .ask-bar, .path-ask .ask-log { max-width: 760px; margin-left: auto; margin-right: auto; }
+  .path-ask .ask-log { margin-bottom: 8px; }
+  .learn.with-ask { padding-bottom: 110px; }
+}
