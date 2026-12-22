@@ -668,11 +668,20 @@ person asking has got in each topic, and the text of its materials. Each materia
 `path_file_text`: a PDF's own text, or, for a photo or a scanned PDF, the text Claude copies out of it (up to 4 new
 materials per question; the rest on the next one). The bank's questions and right answers are never sent. The answer
 teaches (it explains the way for an exercise), comes in the question's language, and has buttons for the topics it's
-about, which open that topic's practice. The question and the answer aren't kept. Each path has 40 questions per 24
+about, which open that topic's practice. The question and the answer aren't kept. Each path has 150 messages per 24
 hours (`PATH_ASK_DAILY`), counted in `path_ask_usage`
 ([`0047_path_ask.sql`](supabase/migrations/0047_path_ask.sql), which also makes the private Storage bucket
 `path-files`); a question that fails doesn't count. `PATH_ASK_MODEL` changes the model. Deploy with JWT verification
 on (`supabase functions deploy path-ask`).
+
+**🎓 תרגלו אותי בשיחה** (tutor mode): a chip above the box starts a practice conversation. Claude asks one question
+at a time from the path's own material (the topics' notes, the written questions and the materials), the student
+answers in their own words (the box grows to a few lines; Enter sends), and gets specific feedback: right, partly
+right or not, what was missing, the correct points from the model answer, then the next question. A student can
+ask for an explanation or a topic ("רק על פרק 4") at any time; **יציאה** goes back to plain questions. In tutor mode
+the function also sends the path's written questions with their model answers
+([`0049_path_tutor.sql`](supabase/migrations/0049_path_tutor.sql) adds them to `path_ask_context`) and keeps the last
+24 turns. Each answer in a practice is one message, so the daily limit is 150 messages per path (`PATH_ASK_DAILY`).
 
 ## Who can do what (enforced in the database)
 

@@ -969,7 +969,7 @@ body:has(.trip.has-nav) .toast { bottom: calc(58px + env(safe-area-inset-bottom)
 /* A learning path's chat box ("שאלו על החומר", path-ask.js) and its materials (path-files.js).
    The page is right to left, so the bubbles' corners are mirrored. On a wide screen the box stays
    under the path's column, as a floating bar, instead of in the corner like the trip's. */
-.learn.with-ask { padding-bottom: 96px; }
+.learn.with-ask { padding-bottom: 140px; }
 .path-ask .ask-q { border-bottom-right-radius: 16px; border-bottom-left-radius: 4px; }
 .path-ask .ask-a { border-bottom-left-radius: 16px; border-bottom-right-radius: 4px; }
 .learn .materials summary { display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 700; }
@@ -979,7 +979,7 @@ body:has(.trip.has-nav) .toast { bottom: calc(58px + env(safe-area-inset-bottom)
   .path-ask { left: 0; right: 0; width: auto; bottom: 24px; padding: 0 24px; }
   .path-ask .ask-bar, .path-ask .ask-log { max-width: 760px; margin-left: auto; margin-right: auto; }
   .path-ask .ask-log { margin-bottom: 8px; }
-  .learn.with-ask { padding-bottom: 110px; }
+  .learn.with-ask { padding-bottom: 150px; }
 }
 
 /* The phone's plan: two screens, the list and the map, swiped left and right, with
@@ -1005,6 +1005,12 @@ body:has(.trip.has-nav) .toast { bottom: calc(58px + env(safe-area-inset-bottom)
 .tmap-edge { position: absolute; left: 0; top: 120px; bottom: 0; width: 22px; z-index: 500; touch-action: pan-x pan-y;
              background: linear-gradient(to right, rgba(0,0,0,.10), transparent); border-radius: 0 8px 8px 0; }
 .trip.on-map-pane .ask { display: none; }
+/* "🎓 תרגלו אותי בשיחה": a chip just above the box; the box grows to a few lines for longer answers. */
+.path-ask .ask-starters { pointer-events: none; display: flex; justify-content: flex-start; max-width: 760px; margin: 0 auto; padding: 0 12px 6px; }
+.path-ask .ask-starters:has(> [hidden]:only-child) { display: none; }
+.ask-tutor { pointer-events: auto; box-shadow: 0 2px 10px rgba(0,0,0,.15); background: var(--card); color: var(--accent); border: 1px solid var(--accent); }
+textarea.ask-input { resize: none; line-height: 1.4; border-radius: 22px; padding: 11px 16px; max-height: 132px; overflow-y: auto;
+  font: inherit; display: block; }
 
 /* Parent tab: written answers out of tries (0048) */
 .p-stuck { border-inline-start: 4px solid var(--bad); margin-bottom: 12px; }
