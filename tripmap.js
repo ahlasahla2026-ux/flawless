@@ -236,13 +236,14 @@ export async function makeTripMap(box, { onMovePin, filesOf = () => null, onOpen
         m.setZIndexOffset(hot ? 2000 : pid === selected ? 1500 : 0);
       }
     },
-    focus(id) {
+    // popup false: just mark and pan (the place's details are already open beside the map).
+    focus(id, { popup = true } = {}) {
       const m = pins.get(id);
       if (!m) return false;
       selected = id;
       mark();
       map.panTo(m.getLatLng());
-      m.openPopup();
+      if (popup) m.openPopup();
       return true;
     },
     pick(onPick) {
