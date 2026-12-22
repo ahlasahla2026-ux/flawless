@@ -4,7 +4,7 @@
 // person's token. This function:
 //   1. finds who is signed in from the token;
 //   2. takes the work for checking (public.learn_written_claim: the question and its reference answer,
-//      which never go to the browser; 3 checks a question, plus any more a parent gives (0048); a photo
+//      which never go to the browser; 10 checks a question (0049), plus any more a parent gives (0048); a photo
 //      that can't be read is free the first 3 times);
 //   3. asks Claude to check the answer against the question and the reference answer (mathly's rubric for
 //      Math, a history teacher's for a bank whose subject is history, a literature teacher's for literature,

@@ -33,7 +33,7 @@ test('the last try: says the tries ran out and that more can be given on the Par
   const t = alertText({ ...base, checks: 3, grade: 60, limit_reached: true, tries: 3, path: 'Math', lesson: 'מקבילית' });
   assert.equal(t.title, '\uD83D\uDCDD לAlex נגמרו הניסיונות בשאלה פתוחה');
   assert.deepEqual(t.body.split('\n'), [`${RLM}Math · ציון 60/100 · 3 מתוך 3 ניסיונות`, `${RLM}מקבילית`,
-    `${RLM}אפשר לתת עוד 3 ניסיונות בלשונית ההורים`]);
+    `${RLM}אפשר לתת עוד ניסיונות בלשונית ההורים`]);
   assert.equal(t.tag, 'written-12');
   assert.equal(t.url, '/?go=parent');
 });

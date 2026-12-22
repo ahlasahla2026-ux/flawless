@@ -232,7 +232,7 @@ export function openPath(view, supabase, pathId, onBack, start = null) {
       el('section', { class: 'panel' },
         el('h2', {}, `\u270D\uFE0F ${skill.name}`),
         el('p', { class: 'muted small' }, data.can_check
-          ? 'שאלות כמו בבחינה. כתבו תשובה מלאה, והבינה המלאכותית בודקת ומסבירה מה חסר. אפשר לשלוח כל שאלה עד 3 פעמים.'
+          ? 'שאלות כמו בבחינה. כתבו תשובה מלאה, והבינה המלאכותית בודקת ומסבירה מה חסר. אפשר לשלוח כל שאלה עד 10 פעמים.'
           : 'אפשר לענות על השאלות הכתובות אחרי שנקבע מבחן למסלול.'),
         el('ul', { class: 'list' }, data.items.map((w) => el('li', {
           class: 'item' + (data.can_check ? ' tap' : ''), tabindex: data.can_check ? '0' : null,

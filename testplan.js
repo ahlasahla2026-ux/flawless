@@ -140,7 +140,7 @@ export function testScreens(ctx) {
         writtenButton(step)));
   }
 
-  // A checked answer below full marks can be improved and sent again (up to 3 checks in all; the written
+  // A checked answer below full marks can be improved and sent again (up to 10 checks in all, 0049; the written
   // screen says when none are left), so its button stays.
   const canImprove = (step) => step.written?.state === 'checked' && (step.written.grade ?? 0) < 100;
   const improveButton = (step) => el('button', { type: 'button', class: 'secondary', onclick: () => openWritten(step.day) },
@@ -670,7 +670,7 @@ export function testScreens(ctx) {
           el('h3', {}, 'נגמרו הניסיונות לשאלה הזו'),
           el('p', { class: 'muted small' },
             `השאלה נשלחה לבדיקה ${work.checks} ${work.checks === 1 ? 'פעם' : 'פעמים'}, וזה המספר המרבי. `
-            + 'ההורים רואים את זה בלשונית ההורים, ויכולים לתת עוד 3 ניסיונות.')),
+            + 'ההורים רואים את זה בלשונית ההורים, ויכולים לתת עוד ניסיונות.')),
       el('button', { type: 'button', class: 'secondary', onclick: back.go },
         `חזרה ${back.label}`));
 
