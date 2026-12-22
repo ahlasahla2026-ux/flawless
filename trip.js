@@ -100,6 +100,7 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
   let swipeInit = null;      // places the screens once they're on the page
   let paneY = null;          // where the list was scrolled when the map took over
   let listHot = null;        // what the map chose, to bring into view back on the list: { id } or { day }
+  let mapToDay = () => {};   // the map shows a day (pan only) if it has places there
   let planItems = [];        // the plan as last drawn, for the translator's "where" list
   let tab = 'plan';          // 'plan', 'files' (every file, by date) or 'todo' (the to-do list)
   let todos = [];            // the trip's to-dos (trip_todos); todosOk is false before 0032 ran
@@ -510,6 +511,13 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
       else if (wideScreen()) [...view.querySelectorAll('.tday[data-day]')].find((p) => p.dataset.day === day)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     };
     if (dayFilter !== null && dayFilter !== 'ideas' && !chipDays.includes(dayFilter)) dayFilter = null;
+    mapToDay = (day) => {
+      if (day === dayFilter || !(day === 'ideas' ? stops.some((s) => !s.day) : chipDays.includes(day))) return;
+      dayFilter = day;
+      drawChips();
+      markDays();
+      showStops({ pan: true });
+    };
     drawChips();
     refreshMap = () => { drawChips(); markDays(); showStops(); };
     // A day's name tapped in the list: that day on the map; on a phone the map comes into view
@@ -602,12 +610,20 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
     const seg = el('div', { class: 'tseg', role: 'tablist', 'aria-label': 'List or map' }, listBtn, mapBtn);
     const wrap = el('div', { class: 'tplan-swipe' }, seg, pager);
     const idx = () => (phonePane === 'map' ? 1 : 0);
+    // The day being read in the list: the panel just under List | Map. Leaving it for the map
+    // shows that day there, as if its name were tapped.
+    function dayInView() {
+      const line = seg.getBoundingClientRect().bottom + 48;
+      const panel = [...listCard.querySelectorAll('.tday')].find((p) => p.getBoundingClientRect().bottom > line);
+      if (!panel || panel.getBoundingClientRect().top > window.innerHeight) return null;
+      return panel.dataset.day || (panel.classList.contains('ideas') ? 'ideas' : null);
+    }
     const fit = () => { pager.style.height = `${cards[idx()].offsetHeight}px`; };
 
     // scroll: also move the screens there (a tap); a swipe has moved them already.
     function go(pane, { scroll = false, smooth = true, first = false } = {}) {
       const was = phonePane;
-      if (!first && was === 'list' && pane === 'map') paneY = window.scrollY;
+      if (!first && was === 'list' && pane === 'map') { paneY = window.scrollY; mapToDay(dayInView()); }
       phonePane = pane;
       listBtn.setAttribute('aria-selected', String(pane === 'list'));
       mapBtn.setAttribute('aria-selected', String(pane === 'map'));
@@ -705,13 +721,13 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
   // marked, and pans to it. It never changes the zoom: that's the person's.
   function focusOnMap(stop) {
     if (!mapCtl || !mapSection) return;
+    if (swipeMode) paneGo?.('map'); // first: turning to the map picks the day in view, then this place's day wins
     const day = stop.day || 'ideas';
     if (dayFilter !== day) {
       dayFilter = day;
       refreshMap();
     }
-    if (swipeMode) paneGo?.('map');
-    else if (!wideScreen()) mapSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (swipeMode) { /* already on the map */ } else if (!wideScreen()) mapSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
     mapCtl.focus(stop.item.id);
   }
 
