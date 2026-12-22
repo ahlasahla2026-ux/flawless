@@ -316,6 +316,9 @@ select { width: 100%; border: 1px solid var(--line); background: var(--card); co
           background: #fff; color: #1d2433; font: 700 11px/18px system-ui, sans-serif; font-style: normal; text-align: center;
           box-shadow: 0 1px 3px rgba(0,0,0,.3); }
 .mday-wrap:hover .mday, .mday-wrap:focus .mday { transform: scale(1.12); }
+/* Another day chosen: this one stays in view, faded (back to full on hover) */
+.mday.dim { opacity: .5; filter: saturate(.55); box-shadow: 0 1px 4px rgba(0,0,0,.25); }
+.mday-wrap:hover .mday.dim, .mday-wrap:focus .mday.dim { opacity: .95; filter: none; }
 .mpop { font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: #1d2433; }
 .mpop-title { font-weight: 700; margin-bottom: 2px; }
 .mpop-when, .mpop-place { color: rgba(29,36,51,.7); font-size: .85rem; }

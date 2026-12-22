@@ -475,9 +475,13 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
       return { key: d, lat: at.lat, lng: at.lng, color: dayColor(index), number, count: own.length,
         title: `${label} \u00b7 ${own.length === 1 ? '1 place' : `${own.length} places`}` };
     });
+    // A chosen day (or the ideas): its places, highlighted, and the other days still on the
+    // map, faded, so the whole trip stays in view.
     const showStops = ({ pan = false } = {}) => {
-      if (dayFilter === null && dayPins.length) mapCtl?.showDays(dayPins, { pan });
-      else {
+      if (dayPins.length) {
+        const focus = dayFilter === null ? null : dayFilter;
+        mapCtl?.showDays(dayPins, { pan, focus, stops: focus === null ? [] : shown() });
+      } else {
         const list = shown();
         mapCtl?.show(list.length ? list : stops, { pan });
       }
