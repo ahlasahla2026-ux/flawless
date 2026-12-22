@@ -1019,3 +1019,12 @@ textarea.ask-input { resize: none; line-height: 1.4; border-radius: 22px; paddin
 .p-stuck .item .body { min-width: 0; flex: 1; }
 .p-stuck .item .sub bdi { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .p-stuck .item > button { width: auto; flex: none; }
+
+/* Parent tab: past tests (0052) */
+.p-archive { margin-top: 12px; }
+.p-archive > summary { cursor: pointer; font-weight: 600; }
+.p-archive .pa-item .body { min-width: 0; flex: 1; }
+.p-archive .pa-grade { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.p-archive .pa-grade input { width: 6em; flex: none; }
+.p-archive .pa-grade button { width: auto; flex: none; }
+.p-archive .pa-result { margin-top: 4px; color: var(--accent); }

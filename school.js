@@ -450,11 +450,80 @@ export function stuckPanel(supabase, member, rows) {
     })));
 }
 
-// One student: their name, then a card for each of their activities, nearest test first.
-function studentGroup(member, data, stuck = [], supabase = null, chat = []) {
+// Past tests (0052): a path whose test day has come leaves the cards and shows here, with the numbers
+// as they stood on the test day and a box for the grade the student really got.
+export const testOver = (s) => !!s.test && typeof s.test.days_left === 'number' && s.test.days_left <= 0;
+const gradeList = (attempts, kind) => (attempts || []).filter((a) => a.kind === kind && a.grade !== null && a.grade !== undefined)
+  .map((a) => String(a.grade));
+export function archiveLines(row) {
+  const sn = row.snapshot || {};
+  const effort = sn.test ? effortOf([{ test: sn.test }]) : null;
+  const ready = sn.test?.readiness?.number;
+  const lines = [[
+    `Readiness ${ready ?? '\u2013'}`,
+    `Effort ${effort ? effort.score : '\u2013'}`,
+    sn.seconds ? `${fmtMinutes(sn.seconds)} on ${sn.days || 0} ${sn.days === 1 ? 'day' : 'days'}` : 'no time logged',
+  ].join(' \u00b7 ')];
+  const practice = gradeList(sn.attempts, 'practice');
+  const sims = gradeList(sn.attempts, 'simulation');
+  const tests = [practice.length ? `Practice tests: ${practice.join(', ')}` : null,
+    sims.length ? `Simulations: ${sims.join(', ')}` : null].filter(Boolean);
+  lines.push(tests.length ? tests.join(' \u00b7 ') : 'No practice test or simulation handed in');
+  const more = [];
+  if (sn.written?.checked) more.push(`${sn.written.checked} written ${sn.written.checked === 1 ? 'answer' : 'answers'} checked, avg ${sn.written.avg}`);
+  if (sn.answers) more.push(`${sn.answers} practice questions`);
+  if (sn.chat?.messages) more.push(`\uD83D\uDCAC ${sn.chat.messages} chat ${sn.chat.messages === 1 ? 'message' : 'messages'}`);
+  if (more.length) lines.push(more.join(' \u00b7 '));
+  return lines;
+}
+export function gradeCompare(row) {
+  if (row.real_grade === null || row.real_grade === undefined) return '';
+  const ready = row.snapshot?.test?.readiness?.number;
+  if (ready === null || ready === undefined) return `Real grade ${row.real_grade}`;
+  const d = row.real_grade - ready;
+  return `Real grade ${row.real_grade} \u00b7 readiness was ${ready} (${d > 0 ? '+' : ''}${d})`;
+}
+function archiveItem(supabase, row) {
+  const result = el('div', { class: 'small pa-result', role: 'status' }, gradeCompare(row));
+  const input = el('input', { type: 'number', min: '0', max: '100', step: '1', inputmode: 'numeric',
+    placeholder: '0\u2013100', value: row.real_grade ?? '', 'aria-label': `Real grade in ${row.name}` });
+  const save = el('button', { type: 'button', class: 'small', onclick: async () => {
+    const raw = String(input.value).trim();
+    const grade = raw === '' ? null : Number(raw);
+    if (grade !== null && !(Number.isInteger(grade) && grade >= 0 && grade <= 100)) {
+      result.textContent = 'A grade is a whole number from 0 to 100.';
+      return;
+    }
+    save.disabled = true;
+    const { data, error } = await supabase.rpc('test_archive_grade', { p_id: row.id, p_grade: grade, p_note: null });
+    save.disabled = false;
+    if (error) { result.textContent = error.message; return; }
+    row.real_grade = data?.real_grade ?? grade;
+    result.textContent = gradeCompare(row) || 'Grade cleared.';
+  } }, 'Save');
+  return el('li', { class: 'item pa-item' },
+    el('div', { class: 'body' },
+      el('div', { class: 'title' }, `\uD83D\uDCDA ${row.name}`),
+      el('div', { class: 'sub muted' }, `Test ${row.today ? 'today' : ''}${row.today ? ', ' : ''}${fmtDay(row.test_date)}`),
+      ...archiveLines(row).map((line) => el('div', { class: 'sub' }, line)),
+      row.today ? el('div', { class: 'sub muted' }, 'These numbers keep updating until the end of the test day, then they stay as they were.') : null,
+      el('label', { class: 'pa-grade' }, el('span', {}, 'Real grade'), input, save),
+      result));
+}
+export function archivePanel(supabase, rows) {
+  if (!rows?.length) return null;
+  return el('details', { class: 'panel p-archive' },
+    el('summary', {}, `\uD83D\uDDC2\uFE0F Past tests (${rows.length})`),
+    el('ul', { class: 'list' }, rows.map((r) => archiveItem(supabase, r))));
+}
+
+// One student: their name, then a card for each of their activities, nearest test first. A path whose
+// test day has come moves to Past tests.
+function studentGroup(member, data, stuck = [], supabase = null, chat = [], archive = []) {
   const chatOf = new Map((chat || []).map((c) => [c.path_id, c]));
   const name = firstName(member);
-  const subjects = (data?.subjects || []).slice()
+  const all = data?.subjects || [];
+  const subjects = all.filter((s) => !testOver(s))
     .sort((a, b) => (a.test?.days_left ?? 1e9) - (b.test?.days_left ?? 1e9));
   const total = yesterdayTotal(subjects);
   return el('div', { class: 'pgroup' },
@@ -464,8 +533,10 @@ function studentGroup(member, data, stuck = [], supabase = null, chat = []) {
         `Yesterday, ${fmtDay(total.day)}: ${total.closed} closed \u00b7 ${total.open} open \u00b7 ${fmtMinutes(total.seconds) === 'none' ? '0 min' : fmtMinutes(total.seconds)}`) : null)),
     supabase ? stuckPanel(supabase, member, stuck) : null,
     !data ? el('section', { class: 'panel' }, el('p', { class: 'muted' }, 'This couldn\u2019t be loaded.'))
-      : !subjects.length ? el('section', { class: 'panel' }, el('p', { class: 'muted' }, `${name} isn\u2019t a student on your paths yet.`))
-        : subjects.map((s) => activityCard(s, data.tracking_since, data.today, chatOf.get(s.id))));
+      : !all.length ? el('section', { class: 'panel' }, el('p', { class: 'muted' }, `${name} isn\u2019t a student on your paths yet.`))
+        : !subjects.length ? el('section', { class: 'panel' }, el('p', { class: 'muted' }, `${name} has no test coming up on your paths.`))
+          : subjects.map((s) => activityCard(s, data.tracking_since, data.today, chatOf.get(s.id))),
+    supabase && data ? archivePanel(supabase, archive) : null);
 }
 
 // paths: the learning paths this person is a parent on (from loadActivities). One that no
@@ -486,22 +557,26 @@ export function drawParentTab(supabase, kids, paths = [], onRefresh = null) {
   const waiting = paths.filter((a) => !followed.has(a.id));
   // The written answers out of tries are extra: if they can't load (before 0048), the cards still show.
   Promise.all(kids.map(async (k) => {
-    // The chat stats (0050) are extra too.
-    const [res, stuck, chat] = await Promise.all([
+    // The chat stats (0050) and past tests (0052) are extra too.
+    const extra = (name) => supabase.rpc(name, { p_user: k.member.user_id }).then((r) => r, () => ({ data: [] }));
+    const [res, stuck, chat, archive] = await Promise.all([
       supabase.rpc('school_dashboard', { p_user: k.member.user_id }),
-      supabase.rpc('learn_written_stuck', { p_user: k.member.user_id }).then((r) => r, () => ({ data: [] })),
-      supabase.rpc('path_chat_stats', { p_user: k.member.user_id }).then((r) => r, () => ({ data: [] }))]);
-    return { k, res, stuck: Array.isArray(stuck.data) ? stuck.data : [], chat: Array.isArray(chat.data) ? chat.data : [] };
+      extra('learn_written_stuck'), extra('path_chat_stats'), extra('parent_test_archive')]);
+    const list = (r) => (Array.isArray(r.data) ? r.data : []);
+    return { k, res, stuck: list(stuck), chat: list(chat), archive: list(archive) };
   }))
     .then((all) => {
-      body.replaceChildren(refreshBar(), ...all.map(({ k, res, stuck, chat }) => studentGroup(k.member, res.data || null, stuck, supabase, chat)),
+      body.replaceChildren(refreshBar(), ...all.map(({ k, res, stuck, chat, archive }) =>
+        studentGroup(k.member, res.data || null, stuck, supabase, chat, archive)),
         waiting.length ? waitingGroup(waiting) : '',
         el('p', { class: 'muted small center' },
           'Tap a card for its details. Closed questions are multiple choice (practice and tests); open questions '
           + 'are written answers that came back checked. Effort is the share of the plan done on the days so far; '
           + 'minutes are a daily average, counted while a learning screen is open and in use. '
           + '\uD83D\uDCAC lines count the path\u2019s chat: questions asked, and answers in \u201cpractise me in a conversation\u201d '
-          + 'as the tutor judged them; chat minutes run from the first to the last message of each sitting.'));
+          + 'as the tutor judged them; chat minutes run from the first to the last message of each sitting. '
+          + 'Once a test day comes, its path moves to Past tests, with its numbers as they were on the test day '
+          + 'and a place for the real grade.'));
     });
   return body;
 }
