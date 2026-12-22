@@ -30,7 +30,7 @@ import { extractText, getDocumentProxy } from "npm:unpdf@3.1.0";
 import { encodeBase64 } from "jsr:@std/encoding@1/base64";
 import {
   ASK_PROMPT, ASK_SCHEMA, buildContext, buildMessages, cleanHistory, clip, type Context, type FileRow, isPdf,
-  isPicture, MAX_QUESTION, MAX_TUTOR_HISTORY, READ_PROMPT, readable, readAnswer, todayIn, topicIds, TUTOR_PROMPT,
+  hourIn, isPicture, MAX_QUESTION, MAX_TUTOR_HISTORY, READ_PROMPT, readable, readAnswer, todayIn, topicIds, TUTOR_PROMPT,
 } from "./ask.ts";
 
 const CORS = {
@@ -179,7 +179,7 @@ Deno.serve(async (req: Request) => {
     const { data: ctx, error } = await service.rpc("path_ask_context", { p_path: pathId, p_user: who.user.id });
     if (error || !ctx) throw new Error("no path");
     await readNewFiles(ctx as Context, tally);
-    const context = buildContext(ctx as Context, todayIn(body.tz), tutor);
+    const context = buildContext(ctx as Context, todayIn(body.tz), tutor, tutor ? hourIn(body.tz) : null);
 
     const response = await client().messages.create({
       model: model(),

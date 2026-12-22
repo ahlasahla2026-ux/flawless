@@ -674,10 +674,13 @@ hours (`PATH_ASK_DAILY`), counted in `path_ask_usage`
 `path-files`); a question that fails doesn't count. `PATH_ASK_MODEL` changes the model. Deploy with JWT verification
 on (`supabase functions deploy path-ask`).
 
-**🎓 תרגלו אותי בשיחה** (tutor mode): a chip above the box starts a practice conversation. Claude asks one question
-at a time from the path's own material (the topics' notes, the written questions and the materials), the student
-answers in their own words (the box grows to a few lines; Enter sends), and gets specific feedback: right, partly
-right or not, what was missing, the correct points from the model answer, then the next question. A student can
+**🎓 תרגלו אותי בשיחה** (tutor mode): a chip above the box starts a study conversation. Claude first shows the
+material as one story (its few big themes and how they connect), then teaches topic by topic: a short plain
+explanation with an example or a memory trick, then one question on it, from the path's own material (the topics'
+notes, the written questions and the materials). The student answers in their own words (the box grows to a few
+lines; Enter sends) and gets feedback: what they got right, one precise rewording toward exam phrasing, and, when
+wrong, the idea explained again another way before moving on. Late at night (by the student's hour) it suggests a
+short, focused session. A student can
 ask for an explanation or a topic ("רק על פרק 4") at any time; **יציאה** goes back to plain questions. In tutor mode
 the function also sends the path's written questions with their model answers
 ([`0049_path_tutor.sql`](supabase/migrations/0049_path_tutor.sql) adds them to `path_ask_context`) and keeps the last
