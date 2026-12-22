@@ -3,7 +3,7 @@
 // A learning path's page calls this with the signed-in person's token and
 //   { path_id, question, history: [{role, text}], tz, mode? }  ->  { answer, topic_ids, left }
 // mode "tutor" ("תרגלו אותי בשיחה"): Claude leads a practice conversation, one question at a time, with
-// the path's written questions and model answers too (0048), and a longer history.
+// the path's written questions and model answers too (0049), and a longer history.
 // or { path_id, action: "status" }                      ->  { on, left }
 //
 // Anyone on the path (a student or a parent) or the admin may ask: public.path_ask_allowed, run

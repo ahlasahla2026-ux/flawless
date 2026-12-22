@@ -22,7 +22,7 @@
 //   version) until the app asks which trip it's for (share.js).
 // - It also shows phone notifications (score changes, reminders) sent by the edge
 //   functions notify-score and send-reminders, and opens the app when one is tapped.
-const CACHE = 'flawless-v46';
+const CACHE = 'flawless-v47';
 
 // The app shell, saved at install time so the app opens offline.
 const SHELL = [

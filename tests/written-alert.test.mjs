@@ -28,3 +28,18 @@ test('no lesson, no name: still a clear message', () => {
   assert.equal(studentFirstName({ ...base, student: { name: '', email: 'kid@example.com' } }), 'kid');
   assert.equal(studentFirstName({ ...base, student: null }), 'התלמיד');
 });
+
+test('the last try: says the tries ran out and that more can be given on the Parent tab', () => {
+  const t = alertText({ ...base, checks: 3, grade: 60, limit_reached: true, tries: 3, path: 'Math', lesson: 'מקבילית' });
+  assert.equal(t.title, '\uD83D\uDCDD לAlex נגמרו הניסיונות בשאלה פתוחה');
+  assert.deepEqual(t.body.split('\n'), [`${RLM}Math · ציון 60/100 · 3 מתוך 3 ניסיונות`, `${RLM}מקבילית`,
+    `${RLM}אפשר לתת עוד 3 ניסיונות בלשונית ההורים`]);
+  assert.equal(t.tag, 'written-12');
+  assert.equal(t.url, '/?go=parent');
+});
+
+test('the last try with no grade says why', () => {
+  const t = alertText({ ...base, checks: 6, grade: null, verdict: 'needs_review', limit_reached: true, tries: 6, lesson: null });
+  assert.match(t.body, /לא נבדקה בוודאות · 6 מתוך 6 ניסיונות/);
+  assert.doesNotMatch(t.body, /null/);
+});

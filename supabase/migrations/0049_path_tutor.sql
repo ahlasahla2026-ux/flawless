@@ -1,4 +1,4 @@
--- flawless 0048: "Practise me in a conversation" on a learning path (run after 0047).
+-- flawless 0049: "Practise me in a conversation" on a learning path (run after 0048).
 --
 -- The path's chat (path-ask, 0047) gets a tutor mode: Claude asks one question at a time from the
 -- path's own material, reads the student's free-text answer, gives feedback and goes on. To ask

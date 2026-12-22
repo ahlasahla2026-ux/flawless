@@ -680,7 +680,7 @@ answers in their own words (the box grows to a few lines; Enter sends), and gets
 right or not, what was missing, the correct points from the model answer, then the next question. A student can
 ask for an explanation or a topic ("רק על פרק 4") at any time; **יציאה** goes back to plain questions. In tutor mode
 the function also sends the path's written questions with their model answers
-([`0048_path_tutor.sql`](supabase/migrations/0048_path_tutor.sql) adds them to `path_ask_context`) and keeps the last
+([`0049_path_tutor.sql`](supabase/migrations/0049_path_tutor.sql) adds them to `path_ask_context`) and keeps the last
 24 turns. Each answer in a practice is one message, so the daily limit is 150 messages per path (`PATH_ASK_DAILY`).
 
 ## Who can do what (enforced in the database)
