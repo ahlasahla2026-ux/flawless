@@ -686,6 +686,13 @@ the function also sends the path's written questions with their model answers
 ([`0049_path_tutor.sql`](supabase/migrations/0049_path_tutor.sql) adds them to `path_ask_context`) and keeps the last
 24 turns. Each answer in a practice is one message, so the daily limit is 150 messages per path (`PATH_ASK_DAILY`).
 
+**On the Parent tab**, each learning path's card shows how the student used the chat (lines starting with 💬): today
+and the last 7 days, the questions asked and the practice answers as the tutor judged them (right, partly, wrong),
+minutes (from the first to the last message of each sitting; a sitting ends after 15 quiet minutes), the last time,
+and the topics practised most. The chat's words are never kept or shown. Each chat row in `path_ask_usage` records
+its mode, the tutor's verdict and its topics ([`0050_path_chat_stats.sql`](supabase/migrations/0050_path_chat_stats.sql),
+`path_chat_stats(student)` for a parent on the path or the admin).
+
 ## Who can do what (enforced in the database)
 
 | | Signed out | Signed in, not approved | Approved member | Admin |

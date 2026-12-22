@@ -15,7 +15,8 @@
 // right answers are never sent.
 //
 // Each path has a daily number of questions (public.path_ask_usage): a question that failed
-// doesn't count. The question and the answer aren't kept.
+// doesn't count. The question and the answer aren't kept. Each row notes its mode, the tutor's
+// verdict on a practice answer and the topics it was about (0050), for the Parent tab's stats.
 //
 // Secrets (Supabase: Edge Functions > Secrets):
 //   ANTHROPIC_API_KEY   the same key check-written and trip-ask use; without it the chat says it's off
@@ -31,6 +32,7 @@ import { encodeBase64 } from "jsr:@std/encoding@1/base64";
 import {
   ASK_PROMPT, ASK_SCHEMA, buildContext, buildMessages, cleanHistory, clip, type Context, type FileRow, isPdf,
   hourIn, isPicture, MAX_QUESTION, MAX_TUTOR_HISTORY, READ_PROMPT, readable, readAnswer, todayIn, topicIds, TUTOR_PROMPT,
+  TUTOR_SCHEMA,
 } from "./ask.ts";
 
 const CORS = {
@@ -185,16 +187,20 @@ Deno.serve(async (req: Request) => {
       model: model(),
       max_tokens: 4000,
       system: tutor ? TUTOR_PROMPT : ASK_PROMPT,
-      output_config: { effort: "low", format: { type: "json_schema", schema: ASK_SCHEMA } },
+      output_config: { effort: "low", format: { type: "json_schema", schema: tutor ? TUTOR_SCHEMA : ASK_SCHEMA } },
       messages: buildMessages(context, cleanHistory(body.history, tutor ? MAX_TUTOR_HISTORY : undefined), question),
     // deno-lint-ignore no-explicit-any
     } as any);
     count(tally, response.usage as Record<string, number>);
     if (response.stop_reason === "refusal") throw new Error("refusal");
     const block = response.content.find((b: { type: string }) => b.type === "text") as { text: string } | undefined;
-    const out = readAnswer(JSON.parse(block?.text ?? ""), topicIds(ctx as Context));
+    const { verdict, ...out } = readAnswer(JSON.parse(block?.text ?? ""), topicIds(ctx as Context));
     const { data: used } = await service.rpc("path_ask_done", {
       p_id: claim, p_in: tally.in, p_out: tally.out, p_model: model(), p_ok: true,
+    });
+    // For the parents' stats (0050); before 0050 this just fails and nothing changes.
+    await service.rpc("path_ask_mark", {
+      p_id: claim, p_mode: tutor ? "tutor" : "ask", p_verdict: tutor ? verdict : null, p_topics: out.topic_ids,
     });
     return reply(200, { ...out, left: Math.max(0, limit - (Number(used) || 0)) });
   } catch (error) {

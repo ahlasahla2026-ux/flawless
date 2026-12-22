@@ -134,3 +134,11 @@ test('tutor mode: teach first, one story, the hour for late-night advice', async
   assert.equal(JSON.parse(buildContext(ctx, '2026-12-22', true, 23)).local_hour, 23);
   assert.equal(JSON.parse(buildContext(ctx, '2026-12-22', false, 23)).local_hour, undefined);
 });
+
+test('tutor verdict: kept when known, dropped otherwise', async () => {
+  const { TUTOR_SCHEMA } = await import('../supabase/functions/path-ask/ask.ts');
+  assert.deepEqual(TUTOR_SCHEMA.properties.verdict.enum, ['right', 'partly', 'wrong', 'none']);
+  assert.equal(readAnswer({ answer: 'נכון!', topic_ids: [], verdict: 'right' }, new Set()).verdict, 'right');
+  assert.equal(readAnswer({ answer: 'בוא נתחיל', topic_ids: [], verdict: 'none' }, new Set()).verdict, null);
+  assert.equal(readAnswer({ answer: 'x', topic_ids: [] }, new Set()).verdict, null);
+});
