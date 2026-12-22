@@ -100,7 +100,6 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
   let listY = 0;             // where the trip's list was scrolled when a page opened
   let tripRoot = null;       // what's on screen for this trip (to know when it has left)
   let focusRow = null;       // the row to put the keyboard back on when a place closes
-  let mapView = null;        // where the person left the map { lat, lng, zoom }: the next map opens there
   let hasLinks = true;       // before 0041 ran, plan items have no links
   const stopPeople = () => { if (peopleCtl) { peopleCtl.stop(); peopleCtl = null; } };
   if (!offline && supabase) resumeSharing(supabase, trip);
@@ -401,7 +400,7 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
       const chip = (value, text, color) => el('button', {
         type: 'button', class: 'tchip', 'aria-pressed': String(dayFilter === value),
         style: color ? `--c:${color}` : null,
-        onclick: () => { dayFilter = value; drawChips(); showStops({ pan: true }); },
+        onclick: () => { dayFilter = value; drawChips(); showStops(); },
       }, text);
       // replaceChildren is the browser's own: unlike el(), it writes a null as the text "null".
       chips.replaceChildren(...[
@@ -410,9 +409,9 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
         stops.some((s) => !s.day) ? chip('ideas', 'Ideas', dayColor(-1)) : null,
       ].filter(Boolean));
     };
-    const showStops = ({ pan = false } = {}) => {
+    const showStops = () => {
       const list = shown();
-      mapCtl?.show(list.length ? list : stops, { pan });
+      mapCtl?.show(list.length ? list : stops);
       status.textContent = stops.length ? '' : 'No places on the map yet.';
     };
     if (dayFilter !== null && dayFilter !== 'ideas' && !chipDays.includes(dayFilter)) dayFilter = null;
@@ -456,8 +455,6 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
       onOpenFiles: filesOk ? (item) => itemView(days, item) : null,
       onOpenItem: (item) => itemView(days, item),
       onSelect: showRow,
-      view: mapView,
-      onView: (v) => { mapView = v; },
     })
       .then((ctl) => {
         if (seq !== drawSeq) { ctl.remove(); return; }
@@ -490,13 +487,11 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
     row.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 
-  // A place tapped in the list: the map shows that place's whole day, with this one
-  // marked, and pans to it. It never changes the zoom: that's the person's.
   function focusOnMap(stop) {
     if (!mapCtl || !mapSection) return;
-    const day = stop.day || 'ideas';
-    if (dayFilter !== day) {
-      dayFilter = day;
+    // Show every day again when the map is on another day than this stop's.
+    if (dayFilter !== null && dayFilter !== (stop.day || 'ideas')) {
+      dayFilter = null;
       refreshMap();
     }
     if (!wideScreen()) mapSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -735,19 +730,10 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
           canPlan && stop ? el('button', { type: 'button', class: 'secondary small', onclick: () => movePin(i) }, 'Move pin') : null));
       if (box) {
         mapSection = where;
-        // The place's whole day, with this one marked, centred on it at the zoom the
-        // person last chose (or a street-level first look).
-        const dayStops = mapStops(items, days).stops.filter((st) => (st.day || null) === (stop.day || null));
-        makeTripMap(box, {
-          onMovePin: null,
-          view: { lat: stop.lat, lng: stop.lng, zoom: mapView?.zoom ?? 14 },
-          onView: (v) => { mapView = { ...(mapView || v), zoom: v.zoom }; },
-          onOpenItem: (it) => { if (it.id !== i.id) itemView(days, it); },
-        }).then((ctl) => {
+        makeTripMap(box, { onMovePin: null }).then((ctl) => {
           if (seq !== drawSeq || pageId !== i.id) { ctl.remove(); return; }
           mapCtl = ctl;
-          ctl.show(dayStops.length ? dayStops : [stop]);
-          ctl.select(i.id);
+          ctl.show([stop]);
         }).catch(() => box.replaceChildren(el('p', { class: 'tmap-status' }, 'The map couldn\u2019t load.')));
       }
     }
