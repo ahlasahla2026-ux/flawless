@@ -35,7 +35,10 @@ const loadPrefs = () => {
 };
 
 // items: the trip's plan items, to pick where the guide is talking (context for the translation).
-export function openTranslator(view, supabase, trip, { onBack, items = [] } = {}) {
+// embedded: the translator is a section of the trip (trip.js keeps it on screen or aside, and
+// calls close() when the trip is left), so it has no Back of its own. onState({ live }) hears
+// when this phone starts or stops translating (its microphone or the demo).
+export function openTranslator(view, supabase, trip, { onBack, items = [], embedded = false, onState = null } = {}) {
   const prefs = loadPrefs();
   const savePrefs = () => { try { localStorage.setItem(PREFS, JSON.stringify(prefs)); } catch { /* private mode */ } };
   const store = new SegmentStore();
@@ -124,7 +127,7 @@ export function openTranslator(view, supabase, trip, { onBack, items = [] } = {}
 
   const root = el('div', { class: 'translator' },
     el('div', { class: 'trtop' },
-      el('button', { type: 'button', class: 'secondary small back', onclick: close }, '\u2190 Trip'),
+      embedded ? el('span', {}) : el('button', { type: 'button', class: 'secondary small back', onclick: close }, '\u2190 Trip'),
       el('div', { class: 'trconn' }, dot, connText, peopleText)),
     el('div', { class: 'trhead' }, el('h2', {}, '\uD83D\uDDE3\uFE0F Translator ', badge), placeLine),
     startPanel,
@@ -151,6 +154,7 @@ export function openTranslator(view, supabase, trip, { onBack, items = [] } = {}
         ? (live ? 'Waiting for someone to speak\u2026' : 'No one is translating on this trip right now.')
         : 'Listening\u2026 what\u2019s said shows here.';
     drawStart();
+    onState?.({ live: role !== 'listener' });
   }
 
   function drawStart() {
@@ -747,7 +751,8 @@ export function openTranslator(view, supabase, trip, { onBack, items = [] } = {}
     document.removeEventListener('visibilitychange', onVisible);
     wake?.release().catch(() => {});
     if (channel) supabase.removeChannel(channel);
-    onBack?.();
+    onState?.({ live: false });
+    if (!embedded) onBack?.();
   }
 
   // -------------------------------------------------------------------------
@@ -755,7 +760,7 @@ export function openTranslator(view, supabase, trip, { onBack, items = [] } = {}
   applySize();
   drawControls();
   view.replaceChildren(root);
-  window.scrollTo(0, 0);
+  if (!embedded) window.scrollTo(0, 0);
   drawTop();
   keepAwake();
   document.addEventListener('visibilitychange', onVisible);
