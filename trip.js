@@ -104,7 +104,13 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
   let hasLinks = true;       // before 0041 ran, plan items have no links
   // The bar at the bottom (a rail on the left on a wide screen): the trip itself, and its
   // phrasebook. Switching adds no Back step: Back leaves the trip, as in apps.
-  let section = 'trip';      // 'trip' or 'phrases'
+  let section = 'trip';      // 'trip', 'translate' or 'phrases'
+  // The translator, once opened, stays running beside the other sections (its microphone,
+  // its connection and what was said), until the trip is left.
+  let trHost = null;         // the translator's own box, moved in and out of the page
+  let trCtl = null;          // its controls ({ close })
+  let trLive = false;        // this phone is translating (microphone or demo)
+  let trWatch = null;        // notices the trip has been left, to switch the microphone off
   let afterBack = null;      // where to go once Back has closed an open place (another section or tab)
   let leaveSection = null;   // stops what the current section left running (the phrase voice)
   const stopPeople = () => { if (peopleCtl) { peopleCtl.stop(); peopleCtl = null; } };
@@ -178,16 +184,22 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
     stopPeople();
     if (leaveSection) { leaveSection(); leaveSection = null; }
     if (section !== 'trip' && !navSections().includes(section)) section = 'trip';
+    if (section === 'translate') {
+      view.replaceChildren(tripRoot = el('div', { class: 'trip trip-wide has-nav on-translate' },
+        backButton(), offline ? translatorOffline() : translatorBox(), ...navBits()));
+      window.scrollTo(0, 0);
+      return;
+    }
     if (section === 'phrases') {
       // The phrasebook works from the phone alone: no plan, map or network needed.
       const page = phrasebookPage(phrasebooksFor(trip.languages)[0]);
       leaveSection = page.stop;
       view.replaceChildren(tripRoot = el('div', { class: 'trip trip-wide has-nav on-phrases' },
-        backButton(), page.node, navBar()));
+        backButton(), page.node, ...navBits()));
       window.scrollTo(0, 0);
       return;
     }
-    if (!keepScroll) view.replaceChildren(el('p', { class: 'muted center' }, 'Loading\u2026'));
+    if (!keepScroll) view.replaceChildren(tripRoot = el('p', { class: 'muted center' }, 'Loading\u2026'));
     const items = cached && planItems ? planItems : await load();
     if (seq !== drawSeq) return;
     if (!items) {
@@ -322,7 +334,7 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
             ...dayPanels,
             ideasPanel))]),
       bar,
-      nav ? navBar() : null));
+      ...(nav ? navBits() : [])));
     window.scrollTo(0, restoreY != null ? restoreY : keepScroll ? scrollY : 0);
     if (pane) pane.querySelector('h2')?.focus({ preventScroll: true });
     else if (focusRow) {
@@ -587,22 +599,69 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
   }
 
   function backButton() {
-    return el('button', { type: 'button', class: 'secondary small back', onclick: () => { stopPeople(); stopListening(); onBack(); } }, '\u2190 Back');
+    return el('button', { type: 'button', class: 'secondary small back', onclick: () => { stopPeople(); stopTranslator(); stopListening(); onBack(); } }, '\u2190 Back');
   }
 
-  // The sections in the bar: the trip, and a phrasebook when the trip's language has one.
+  // The sections in the bar: the trip, the live translator, and a phrasebook when the trip's
+  // language has one.
   function navSections() {
-    return ['trip', ...(phrasebooksFor(trip.languages).length ? ['phrases'] : [])];
+    return ['trip', 'translate', ...(phrasebooksFor(trip.languages).length ? ['phrases'] : [])];
   }
   function navBar() {
     const book = phrasebooksFor(trip.languages)[0];
-    const item = (id, icon, label) => el('button', {
-      type: 'button', class: 'tnav-item', 'aria-current': section === id ? 'page' : null,
+    const item = (id, icon, label, extra = '', name = null) => el('button', {
+      type: 'button', class: 'tnav-item' + extra, 'aria-current': section === id ? 'page' : null, 'aria-label': name,
       onclick: () => goSection(id),
     }, el('span', { class: 'tnav-icon', 'aria-hidden': 'true' }, icon), el('span', { class: 'tnav-label' }, label));
     return el('nav', { class: 'tnav', 'aria-label': 'Trip sections' },
       item('trip', '\uD83D\uDDFA\uFE0F', 'Trip'),
+      item('translate', '\uD83D\uDDE3\uFE0F', 'Translate', trLive ? ' live' : '', trLive ? 'Translate (translating now)' : null),
       book ? item('phrases', '\uD83D\uDCAC', 'Phrases') : null);
+  }
+  // The bar, and while this phone translates from another section, a pill back to it.
+  function navBits() {
+    return [
+      trLive && section !== 'translate' ? el('button', {
+        type: 'button', class: 'tlive', onclick: () => goSection('translate'),
+      }, el('span', { class: 'tlive-dot', 'aria-hidden': 'true' }), 'Translating \u00b7 tap to return') : null,
+      navBar(),
+    ].filter(Boolean);
+  }
+  // Swap in a fresh bar (the translator started or stopped) without redrawing the page.
+  function refreshNav() {
+    if (!tripRoot?.isConnected || !tripRoot.querySelector('.tnav')) return;
+    tripRoot.querySelectorAll(':scope > .tnav, :scope > .tlive').forEach((n) => n.remove());
+    tripRoot.append(...navBits());
+  }
+
+  // The translator's box: made the first time, then the same box each time.
+  function translatorBox() {
+    if (!trHost) {
+      trHost = el('div', { class: 'ttranslate' });
+      trCtl = openTranslator(trHost, supabase, trip, {
+        items: planItems, embedded: true,
+        onState: ({ live }) => { if (live !== trLive) { trLive = live; refreshNav(); } },
+      });
+      trWatch = setInterval(() => { if (!tripRoot?.isConnected) stopTranslator(); }, 3000);
+    }
+    return trHost;
+  }
+  function stopTranslator() {
+    if (trWatch) { clearInterval(trWatch); trWatch = null; }
+    const ctl = trCtl;
+    trCtl = null;
+    trHost = null;
+    trLive = false;
+    ctl?.close();
+  }
+  // Offline copy of the trip: the translator needs the internet; the phrasebook doesn't.
+  function translatorOffline() {
+    const book = phrasebooksFor(trip.languages)[0];
+    return el('section', { class: 'panel ttr-off' },
+      el('h2', {}, '\uD83D\uDDE3\uFE0F Translator'),
+      el('p', {}, book ? `The live translator needs the internet. The ${book.name} phrases work without it.`
+        : 'The live translator needs the internet.'),
+      book ? el('button', { type: 'button', onclick: () => goSection('phrases') }, `\uD83D\uDCAC Open ${book.name} phrases`) : null);
   }
   function goSection(id) {
     if (id === section) {
@@ -637,15 +696,6 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
         `Offline copy from ${new Date(offline.saved_at).toLocaleString()}`) : null,
       !offline && filesOk ? (savedNote = el('p', { class: 'thero-saved' }, savedText)) : null),
     el('div', { class: 'thero-actions' },
-      offline ? null : el('button', {
-        type: 'button', class: 'thero-translate',
-        onclick: () => {
-          if (mapCtl) { mapCtl.remove(); mapCtl = null; }
-          stopPeople();
-          drawSeq += 1; // a map still loading is dropped
-          openTranslator(view, supabase, trip, { items: planItems, onBack: () => draw() });
-        },
-      }, '\uD83D\uDDE3\uFE0F Live translator'),
       canPlan && filesOk ? el('button', {
         type: 'button', class: 'secondary small thero-mail',
         onclick: () => openTripEmail(supabase, trip),
@@ -757,7 +807,7 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
   }
   // Back pressed while a place is open; and a window crossing the wide-screen width.
   function onPop() {
-    if (!tripRoot || !tripRoot.isConnected) { stopListening(); return; }
+    if (!tripRoot || !tripRoot.isConnected) { stopTranslator(); stopListening(); return; }
     if (pageId && window.history.state?.tripItem !== pageId) {
       if (afterBack) { const go = afterBack; afterBack = null; go(); return; }
       closeNow();
@@ -765,7 +815,7 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
   }
   const wideQuery = typeof window.matchMedia === 'function' ? window.matchMedia('(min-width: 1024px)') : null;
   function onWidth() {
-    if (!tripRoot || !tripRoot.isConnected) { stopListening(); return; }
+    if (!tripRoot || !tripRoot.isConnected) { stopTranslator(); stopListening(); return; }
     if (pageId) draw({ keepScroll: true, cached: true });
   }
   function stopListening() {
