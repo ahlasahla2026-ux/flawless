@@ -6,7 +6,8 @@
 //   2. takes the work for checking (public.learn_written_claim: the question and its reference answer,
 //      which never go to the browser; at most 3 checks a question);
 //   3. asks Claude to check the answer against the question and the reference answer (mathly's rubric for
-//      Math, a history teacher's for a bank whose subject is history, a literature teacher's for literature);
+//      Math, a history teacher's for a bank whose subject is history, a literature teacher's for literature,
+//      a data-science teacher's for data);
 //   4. stores the grade, feedback and a worked solution (public.learn_written_store) and returns them;
 //      for History also a review: the question's tasks ticked one by one, and one or two improvements;
 //   5. tells the student's parents on that path, on their phones, that the question was checked and its
@@ -17,7 +18,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import Anthropic from "npm:@anthropic-ai/sdk";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { CHECK_PROMPT, CHECK_SCHEMA, HISTORY_COACH_PROMPT, HISTORY_PROMPT, HISTORY_SCHEMA, LITERATURE_PROMPT, validateCheck, validateHistory } from "./check.ts";
+import { CHECK_PROMPT, CHECK_SCHEMA, DATA_PROMPT, HISTORY_COACH_PROMPT, HISTORY_PROMPT, HISTORY_SCHEMA, LITERATURE_PROMPT, validateCheck, validateHistory } from "./check.ts";
 import { type Alert, alertText } from "./alert.ts";
 import { sendPush, signingKey } from "./webpush.ts";
 
@@ -114,9 +115,10 @@ Deno.serve(async (req: Request) => {
   const material = claim.data as { question: string; answer: string; steps: unknown; figure: string | null; is_proof: boolean;
                                    subject?: string; kind?: string | null; source?: string | null; source_note?: string | null;
                                    coach?: { tasks?: { v: string; t: string; quote?: boolean; know?: boolean }[] } | null };
-  // Literature is checked like History (same fields, tasks and review), with a literature teacher's rubric.
+  // Literature and data science are checked like History (same fields, tasks and review), each with its own rubric.
   const literature = material.subject === "literature";
-  const history = material.subject === "history" || literature;
+  const data = material.subject === "data";
+  const history = material.subject === "history" || literature || data;
   const tasks = history ? (material.coach?.tasks ?? []).map(({ v, t, quote, know }) => ({ v, t, quote: !!quote, know: !!know })) : [];
 
   const release = () => supabase.rpc("learn_written_store", { p_user: userId, p_id: id, p_result: null });
@@ -125,7 +127,7 @@ Deno.serve(async (req: Request) => {
   const request = {
     model,
     max_tokens: 8000,
-    system: history ? (literature ? LITERATURE_PROMPT : HISTORY_PROMPT) + HISTORY_COACH_PROMPT : CHECK_PROMPT,
+    system: history ? (literature ? LITERATURE_PROMPT : data ? DATA_PROMPT : HISTORY_PROMPT) + HISTORY_COACH_PROMPT : CHECK_PROMPT,
     output_config: { effort: "medium", format: { type: "json_schema", schema: history ? HISTORY_SCHEMA : CHECK_SCHEMA } },
     messages: [{
       role: "user",
