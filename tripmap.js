@@ -94,7 +94,7 @@ const hhmm = (t) => (t ? t.slice(0, 5) : '');
 // Zoom is the person's: the map sets it once, when it first shows (or from view, the
 // zoom and spot they left it at), and after that only pans. onView({ lat, lng, zoom })
 // hears every move, so the next map can open where they left this one.
-export async function makeTripMap(box, { onMovePin, filesOf = () => null, onOpenFiles = null, onOpenItem = null, onSelect = null,
+export async function makeTripMap(box, { onMovePin, filesOf = () => null, onOpenFiles = null, onOpenItem = null, onSelect = null, onDay = null,
   view = null, onView = null, wheelZoom = true } = {}) {
   const L = await loadLeaflet();
   // wheelZoom false: a small map inside a page that scrolls, where the mouse wheel should
@@ -173,6 +173,27 @@ export async function makeTripMap(box, { onMovePin, filesOf = () => null, onOpen
     return L.divIcon({ html, className: 'mpin-wrap', iconSize: [30, 30], iconAnchor: [15, 36], popupAnchor: [0, -32] });
   }
 
+  // A day's pin (the whole trip at a glance): its number in a rounded square of the day's
+  // colour, with how many places it has. Numbers only: nothing typed by people.
+  function dayIcon(d) {
+    const html = `<span class="mday" style="--c:${d.color}"><b>${Number(d.number) || '\u2022'}</b>${d.count > 1 ? `<i>${Number(d.count)}</i>` : ''}</span>`;
+    return L.divIcon({ html, className: 'mday-wrap', iconSize: [34, 34], iconAnchor: [17, 17], popupAnchor: [0, -18] });
+  }
+
+  // The first view picks a zoom to show these points; after that only a pan, if asked.
+  function frame(points, pan) {
+    if (!points.length) return;
+    const bounds = L.latLngBounds(points.map((s) => [s.lat, s.lng]));
+    if (!placed) {
+      // The one time the map picks a zoom: its first view, to show these stops.
+      if (points.length === 1) map.setView([points[0].lat, points[0].lng], 14);
+      else map.fitBounds(bounds, { padding: [36, 36], maxZoom: 15 });
+      placed = true;
+    } else if (pan) {
+      map.panTo(bounds.getCenter());
+    }
+  }
+
   // A person's pin: their initials in a circle of their colour. The initials are put in as
   // text (not HTML), since names are typed by people.
   function personIcon(p) {
@@ -212,16 +233,22 @@ export async function makeTripMap(box, { onMovePin, filesOf = () => null, onOpen
         }).addTo(layer);
       }
       mark();
-      if (!stops.length) return;
-      const bounds = L.latLngBounds(stops.map((s) => [s.lat, s.lng]));
-      if (!placed) {
-        // The one time the map picks a zoom: its first view, to show these stops.
-        if (stops.length === 1) map.setView([stops[0].lat, stops[0].lng], 14);
-        else map.fitBounds(bounds, { padding: [36, 36], maxZoom: 15 });
-        placed = true;
-      } else if (pan) {
-        map.panTo(bounds.getCenter());
+      frame(stops, pan);
+    },
+    // Nothing chosen: one pin for each day, at one of its places, in trip order. Tapping
+    // one calls onDay(key), which shows that day's places.
+    showDays(list, { pan = false } = {}) {
+      layer.clearLayers();
+      pins.clear();
+      if (list.length > 1) {
+        L.polyline(list.map((d) => [d.lat, d.lng]), { color: '#64748b', weight: 2, opacity: 0.5, dashArray: '4 8', interactive: false }).addTo(layer);
       }
+      for (const d of list) {
+        const m = L.marker([d.lat, d.lng], { icon: dayIcon(d), title: d.title, keyboard: true, riseOnHover: true });
+        if (onDay) m.on('click', () => onDay(d.key));
+        m.addTo(layer);
+      }
+      frame(list, pan);
     },
     // Marks one item's pin (the place that's open, or the one tapped), or none.
     select(id) {

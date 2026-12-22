@@ -245,7 +245,7 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
     const dayPanels = days.map((day, index) => {
       const dayItems = items.filter((i) => i.day === day);
       const label = dayLabel(day);
-      return el('section', { class: 'panel tday' + (day === today ? ' today' : '') },
+      return el('section', { class: 'panel tday' + (day === today ? ' today' : ''), 'data-day': day },
         el('div', { class: 'tday-head' },
           el('div', {},
             el('div', { class: 'tday-num' },
@@ -457,10 +457,33 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
         stops.some((s) => !s.day) ? chip('ideas', 'Ideas', dayColor(-1)) : null,
       ].filter(Boolean));
     };
+    // With no day chosen the map shows the days, one pin each, at the place nearest the
+    // middle of that day's places; tapping one opens that day.
+    const dayPins = chipDays.map((d) => {
+      const own = stops.filter((s) => s.day === d);
+      const lat = own.reduce((a, s) => a + s.lat, 0) / own.length;
+      const lng = own.reduce((a, s) => a + s.lng, 0) / own.length;
+      const at = own.reduce((best, s) => ((s.lat - lat) ** 2 + (s.lng - lng) ** 2 < (best.lat - lat) ** 2 + (best.lng - lng) ** 2 ? s : best));
+      const index = days.indexOf(d);
+      const label = dayLabel(d);
+      const number = /^Day (\d+)$/.exec(label)?.[1] || null;
+      return { key: d, lat: at.lat, lng: at.lng, color: dayColor(index), number, count: own.length,
+        title: `${label} \u00b7 ${own.length === 1 ? '1 place' : `${own.length} places`}` };
+    });
     const showStops = ({ pan = false } = {}) => {
-      const list = shown();
-      mapCtl?.show(list.length ? list : stops, { pan });
+      if (dayFilter === null && dayPins.length) mapCtl?.showDays(dayPins, { pan });
+      else {
+        const list = shown();
+        mapCtl?.show(list.length ? list : stops, { pan });
+      }
       status.textContent = stops.length ? '' : 'No places on the map yet.';
+    };
+    const openDay = (day) => {
+      dayFilter = day;
+      drawChips();
+      showStops({ pan: true });
+      // Beside the map (a wide screen), the list goes to that day too.
+      if (wideScreen()) [...view.querySelectorAll('.tday[data-day]')].find((p) => p.dataset.day === day)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     };
     if (dayFilter !== null && dayFilter !== 'ideas' && !chipDays.includes(dayFilter)) dayFilter = null;
     drawChips();
@@ -504,6 +527,7 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
       onOpenItem: (item) => itemView(days, item),
       // With a place open beside the map, a tapped pin opens that place in the panel
       // (like a maps app); otherwise it brings the pin's row into view.
+      onDay: openDay,
       onSelect: (id) => {
         const s = paneOpen() ? stops.find((x) => x.item.id === id) : null;
         if (s) itemView(days, s.item); else showRow(id);
