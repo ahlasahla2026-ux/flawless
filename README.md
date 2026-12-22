@@ -693,6 +693,13 @@ and the topics practised most. The chat's words are never kept or shown. Each ch
 its mode, the tutor's verdict and its topics ([`0050_path_chat_stats.sql`](supabase/migrations/0050_path_chat_stats.sql),
 `path_chat_stats(student)` for a parent on the path or the admin).
 
+**A phone notification to the parents** when a student starts a conversation in a path's chat: one per sitting
+(the first message after 15 quiet minutes), right away, e.g. "💬 נפתח תרגול בשיחה של ירדן" with the path and the
+time. It opens the Parent tab, where the 💬 lines show how the sitting went. It goes to the parents on the path
+whose phones have notifications on (the same push setup as the written-answer notification), never carries the
+chat's words, and is sent by `path-ask` itself, so it doesn't wait for a scheduled job
+([`0051_path_chat_alert.sql`](supabase/migrations/0051_path_chat_alert.sql), `path-ask/alert.ts`).
+
 ## Who can do what (enforced in the database)
 
 | | Signed out | Signed in, not approved | Approved member | Admin |
