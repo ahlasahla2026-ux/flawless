@@ -700,6 +700,15 @@ whose phones have notifications on (the same push setup as the written-answer no
 chat's words, and is sent by `path-ask` itself, so it doesn't wait for a scheduled job
 ([`0051_path_chat_alert.sql`](supabase/migrations/0051_path_chat_alert.sql), `path-ask/alert.ts`).
 
+**Past tests on the Parent tab.** Once a path's test day comes (the day itself included), its card leaves the Parent
+tab and the path shows under **🗂️ Past tests** for that student: readiness and plan effort, the practice tests and
+simulations with their grades, written answers checked, minutes and days, and chat messages, as they stood on the
+test day, with a box for the grade the student really got and how it compares with readiness. The numbers are kept
+when a parent opens the tab on the test day or after; they keep updating during the test day and stay as they were
+from the next day on. Practice, minutes, written answers and chat count only up to the end of the test day
+([`0052_test_archive.sql`](supabase/migrations/0052_test_archive.sql), `parent_test_archive(student)` and
+`test_archive_grade(row, grade)` for a parent on the path or the admin).
+
 ## Who can do what (enforced in the database)
 
 | | Signed out | Signed in, not approved | Approved member | Admin |
