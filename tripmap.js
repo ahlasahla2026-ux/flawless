@@ -175,10 +175,35 @@ export async function makeTripMap(box, { onMovePin, filesOf = () => null, onOpen
 
   // A day's pin (the whole trip at a glance): its number in a rounded square of the day's
   // colour, with how many places it has. Numbers only: nothing typed by people.
-  function dayIcon(d) {
+  // dx: moved sideways by that many pixels, so days at the same spot sit side by side.
+  function dayIcon(d, dx = 0) {
     const html = `<span class="mday" style="--c:${d.color}"><b>${Number(d.number) || '\u2022'}</b>${d.count > 1 ? `<i>${Number(d.count)}</i>` : ''}</span>`;
-    return L.divIcon({ html, className: 'mday-wrap', iconSize: [34, 34], iconAnchor: [17, 17], popupAnchor: [0, -18] });
+    return L.divIcon({ html, className: 'mday-wrap', iconSize: [34, 34], iconAnchor: [17 - dx, 17], popupAnchor: [dx, -18] });
   }
+
+  // Days whose pins would cover each other at this zoom (the first and last days in the
+  // same city) are spread out in a row, centred on their spot. Again after every zoom.
+  let dayPins = [];   // [{ d, m }] while the days are on the map
+  const DAY_GAP = 38; // px between pins in a row; closer than this counts as covering
+  function layoutDays() {
+    if (!dayPins.length) return;
+    const at = (d) => (map.latLngToContainerPoint ? map.latLngToContainerPoint([d.lat, d.lng]) : null);
+    const groups = [];
+    for (const pin of dayPins) {
+      const pt = at(pin.d);
+      const near = (g) => (pt && g.pt ? Math.hypot(pt.x - g.pt.x, pt.y - g.pt.y) < DAY_GAP
+        : Math.abs(pin.d.lat - g.d.lat) < 0.01 && Math.abs(pin.d.lng - g.d.lng) < 0.01);
+      const group = groups.find(near);
+      if (group) group.pins.push(pin); else groups.push({ pt, d: pin.d, pins: [pin] });
+    }
+    for (const g of groups) {
+      g.pins.forEach((pin, i) => {
+        const dx = Math.round((i - (g.pins.length - 1) / 2) * DAY_GAP);
+        if (pin.dx !== dx) { pin.dx = dx; pin.m.setIcon(dayIcon(pin.d, dx)); }
+      });
+    }
+  }
+  map.on('zoomend', layoutDays);
 
   // The first view picks a zoom to show these points; after that only a pan, if asked.
   function frame(points, pan) {
@@ -214,6 +239,7 @@ export async function makeTripMap(box, { onMovePin, filesOf = () => null, onOpen
     show(stops, { pan = false } = {}) {
       layer.clearLayers();
       pins.clear();
+      dayPins = [];
       const byDay = new Map();
       for (const s of stops) {
         const m = L.marker([s.lat, s.lng], { icon: icon(s), title: s.item.title, keyboard: true });
@@ -240,6 +266,7 @@ export async function makeTripMap(box, { onMovePin, filesOf = () => null, onOpen
     showDays(list, { pan = false } = {}) {
       layer.clearLayers();
       pins.clear();
+      dayPins = [];
       if (list.length > 1) {
         L.polyline(list.map((d) => [d.lat, d.lng]), { color: '#64748b', weight: 2, opacity: 0.5, dashArray: '4 8', interactive: false }).addTo(layer);
       }
@@ -247,8 +274,10 @@ export async function makeTripMap(box, { onMovePin, filesOf = () => null, onOpen
         const m = L.marker([d.lat, d.lng], { icon: dayIcon(d), title: d.title, keyboard: true, riseOnHover: true });
         if (onDay) m.on('click', () => onDay(d.key));
         m.addTo(layer);
+        dayPins.push({ d, m, dx: 0 });
       }
       frame(list, pan);
+      layoutDays();
     },
     // Marks one item's pin (the place that's open, or the one tapped), or none.
     select(id) {
