@@ -555,6 +555,25 @@ export function testScreens(ctx) {
     }
     const phoneButton = el('button', { type: 'button', onclick: (e) => askPhone(e.currentTarget) }, '\uD83D\uDCF1 לצלם בטלפון');
 
+    // Math: the main way to answer is the sketch board beside the question. This button sends it (on a phone it
+    // opens the board full screen, where its own send button hands it in). A page photo is the other way.
+    const wideScreen = window.matchMedia?.('(min-width:1000px) and (any-pointer:fine)').matches;
+    const boardStatus = el('p', { class: 'muted small', role: 'status' });
+    const boardButton = el('button', { type: 'button', onclick: async (e) => {
+      const b = e.currentTarget;
+      const B = window.MathlyBoard;
+      if (!B?.handIn) { boardStatus.textContent = 'הלוח עוד נטען. נסו שוב בעוד רגע.'; return; }
+      b.disabled = true;
+      boardStatus.textContent = wideScreen ? 'שולחים את הלוח\u2026' : '';
+      let r;
+      try { r = await B.handIn(); } catch (err) { r = { error: err.message }; }
+      if (!b.isConnected) return;   // checked: the screen was drawn again with the result
+      b.disabled = false;
+      boardStatus.textContent = r?.empty ? 'הלוח ריק. פתרו עליו, ואז שלחו.'
+        : r?.error ? r.error
+          : r?.opened ? (wideScreen ? 'הלוח פתוח ליד השאלה. פתרו עליו, ואז שלחו.' : '') : '';
+    } }, wideScreen ? '\u270F\uFE0F לשלוח את הלוח לבדיקה' : '\u270F\uFE0F לפתור על הלוח ולשלוח');
+
     const verdictText = { correct: 'נכון ומלא', partial: 'נכון בחלקו', incorrect: 'לא נכון',
       unreadable: 'לא הצלחנו לקרוא את הצילום', needs_review: 'לא היה אפשר לבדוק בוודאות' };
 
@@ -596,6 +615,9 @@ export function testScreens(ctx) {
         ? el('section', { class: 'panel' },
           checked ? el('p', { class: 'grade' }, String(work.grade)) : null,
           el('p', { class: 'verdict' }, verdictText[work.verdict] || ''),
+          work.verdict === 'unreadable' && !checked
+            ? el('p', { class: 'muted small' }, 'צילום שלא הצלחנו לקרוא לא נספר כניסיון, עד 3 פעמים לשאלה.')
+            : null,
           work.review?.checklist?.length
             ? el('div', { class: 'review' },
               el('h4', {}, 'בדיקה מול המשימות'),
@@ -624,8 +646,8 @@ export function testScreens(ctx) {
               : history
               ? 'כתבו תשובה מלאה, כמו בבחינה: עובדות (שמות, תאריכים, מושגים) והסבר. בשאלת מקור, היעזרו בקטע.'
               : work.is_proof
-                ? 'כתבו את ההוכחה על דף בטבלה של טענה ונימוק, צלמו אותה ושלחו לבדיקה.'
-                : 'פתרו על הלוח או על דף והראו את כל הדרך. את הלוח שולחים בכפתור שלו, ודף מצלמים ושולחים.',
+                ? 'כתבו את ההוכחה על הלוח, בטבלה של טענה ונימוק, ושלחו את הלוח לבדיקה. אפשר גם לכתוב על דף ולצלם.'
+                : 'פתרו על הלוח, הראו את כל הדרך, ושלחו את הלוח לבדיקה. אפשר גם לפתור על דף ולצלם.',
             ` אפשר לשלוח עוד ${work.checks_left} ${work.checks_left === 1 ? 'פעם' : 'פעמים'}.`),
           ...(history
             ? [tasks.length
@@ -638,12 +660,17 @@ export function testScreens(ctx) {
                 phoneButton, phoneBox,
                 el('label', { class: 'photo' }, '\uD83D\uDCF7 לצלם במכשיר הזה', input),
                 preview, send, status)]
-            : [phoneButton, phoneBox,
+            : [boardButton, boardStatus,
               el('details', { class: 'here' },
-                el('summary', {}, 'או לצלם במכשיר הזה'),
-                el('label', { class: 'photo' }, '\uD83D\uDCF7 לצלם את הפתרון', input),
+                el('summary', {}, 'או לפתור על דף ולצלם'),
+                phoneButton, phoneBox,
+                el('label', { class: 'photo' }, '\uD83D\uDCF7 לצלם במכשיר הזה', input),
                 preview, send, status)]))
-        : el('p', { class: 'muted small center' }, 'השאלה הזו כבר נבדקה 3 פעמים.'),
+        : el('section', { class: 'panel' },
+          el('h3', {}, 'נגמרו הניסיונות לשאלה הזו'),
+          el('p', { class: 'muted small' },
+            `השאלה נשלחה לבדיקה ${work.checks} ${work.checks === 1 ? 'פעם' : 'פעמים'}, וזה המספר המרבי. `
+            + 'ההורים רואים את זה בלשונית ההורים, ויכולים לתת עוד 3 ניסיונות.')),
       el('button', { type: 'button', class: 'secondary', onclick: back.go },
         `חזרה ${back.label}`));
 
@@ -656,7 +683,7 @@ export function testScreens(ctx) {
         const { data, error } = await sendForCheck(supabase, work.id, image);
         if (error) return { error };
         if (seq === ctx.current()) drawWritten(data, back);
-        return {};
+        return { close: true };   // a phone's full-screen board closes back to the result
       } : null;
       ctx.boardFor?.(work, `written:${work.id}`, qpanel, { math: true, submit: handIn, sendLabel: 'לשלוח לבדיקה' });
     }

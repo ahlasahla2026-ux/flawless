@@ -389,8 +389,43 @@ function waitingGroup(paths) {
           a.subject ? el('div', { class: 'sub' }, a.subject) : null))))));
 }
 
+// Written (open) answers that ran out of tries (0048): each can be sent for checking 3 times, and then
+// it waits for a parent. Each row says which question and how it went, with a button for 3 more tries.
+const NO_GRADE = { unreadable: 'photo not readable', needs_review: 'not checked for sure' };
+export function stuckText(w) {
+  const result = w.grade !== null && w.grade !== undefined ? `last grade ${w.grade}/100` : (NO_GRADE[w.verdict] || 'no grade');
+  return `${w.checks} of ${w.checks} tries used \u00b7 ${result}`;
+}
+const plainQuestion = (q) => String(q || '').replace(/\$/g, '').replace(/\s+/g, ' ').trim();
+export function stuckPanel(supabase, member, rows) {
+  if (!rows?.length) return null;
+  const name = firstName(member);
+  return el('section', { class: 'panel p-stuck' },
+    el('h3', {}, `\u26A0\uFE0F ${name} is out of tries on ${rows.length === 1 ? 'a written question' : `${rows.length} written questions`}`),
+    el('p', { class: 'muted small' },
+      `A written answer can be sent for checking 3 times. After that, ${name} can\u2019t send it again until you give more tries.`),
+    el('ul', { class: 'list' }, rows.map((w) => {
+      const note = el('div', { class: 'small', role: 'status' });
+      const give = el('button', { type: 'button', class: 'small', onclick: async () => {
+        give.disabled = true;
+        give.textContent = 'Giving\u2026';
+        const { error } = await supabase.rpc('learn_written_more_tries', { p_id: w.id });
+        if (error) { give.disabled = false; give.textContent = 'Give 3 more tries'; note.textContent = error.message; return; }
+        give.remove();
+        note.textContent = `Done: ${name} can send this answer 3 more times.`;
+      } }, 'Give 3 more tries');
+      return el('li', { class: 'item' },
+        el('div', { class: 'body' },
+          el('div', { class: 'title' }, [w.path, w.lesson].filter(Boolean).join(' \u00b7 ')),
+          el('div', { class: 'sub' }, el('bdi', { dir: 'rtl', lang: 'he' }, plainQuestion(w.question))),
+          el('div', { class: 'sub muted' }, `${w.day ? `${fmtDay(w.day)} \u00b7 ` : ''}${stuckText(w)}`),
+          note),
+        give);
+    })));
+}
+
 // One student: their name, then a card for each of their activities, nearest test first.
-function studentGroup(member, data) {
+function studentGroup(member, data, stuck = [], supabase = null) {
   const name = firstName(member);
   const subjects = (data?.subjects || []).slice()
     .sort((a, b) => (a.test?.days_left ?? 1e9) - (b.test?.days_left ?? 1e9));
@@ -400,6 +435,7 @@ function studentGroup(member, data) {
       el('h2', {}, displayName(member)),
       total ? el('div', { class: 'pc-ysum small' },
         `Yesterday, ${fmtDay(total.day)}: ${total.closed} closed \u00b7 ${total.open} open \u00b7 ${fmtMinutes(total.seconds) === 'none' ? '0 min' : fmtMinutes(total.seconds)}`) : null)),
+    supabase ? stuckPanel(supabase, member, stuck) : null,
     !data ? el('section', { class: 'panel' }, el('p', { class: 'muted' }, 'This couldn\u2019t be loaded.'))
       : !subjects.length ? el('section', { class: 'panel' }, el('p', { class: 'muted' }, `${name} isn\u2019t a student on your paths yet.`))
         : subjects.map((s) => activityCard(s, data.tracking_since, data.today)));
@@ -421,9 +457,15 @@ export function drawParentTab(supabase, kids, paths = [], onRefresh = null) {
     : '');
   const followed = new Set(kids.flatMap((k) => k.paths));
   const waiting = paths.filter((a) => !followed.has(a.id));
-  Promise.all(kids.map(async (k) => ({ k, res: await supabase.rpc('school_dashboard', { p_user: k.member.user_id }) })))
+  // The written answers out of tries are extra: if they can't load (before 0048), the cards still show.
+  Promise.all(kids.map(async (k) => {
+    const [res, stuck] = await Promise.all([
+      supabase.rpc('school_dashboard', { p_user: k.member.user_id }),
+      supabase.rpc('learn_written_stuck', { p_user: k.member.user_id }).then((r) => r, () => ({ data: [] }))]);
+    return { k, res, stuck: Array.isArray(stuck.data) ? stuck.data : [] };
+  }))
     .then((all) => {
-      body.replaceChildren(refreshBar(), ...all.map(({ k, res }) => studentGroup(k.member, res.data || null)),
+      body.replaceChildren(refreshBar(), ...all.map(({ k, res, stuck }) => studentGroup(k.member, res.data || null, stuck, supabase)),
         waiting.length ? waitingGroup(waiting) : '',
         el('p', { class: 'muted small center' },
           'Tap a card for its details. Closed questions are multiple choice (practice and tests); open questions '

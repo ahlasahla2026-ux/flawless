@@ -4,14 +4,16 @@
 // person's token. This function:
 //   1. finds who is signed in from the token;
 //   2. takes the work for checking (public.learn_written_claim: the question and its reference answer,
-//      which never go to the browser; at most 3 checks a question);
+//      which never go to the browser; 3 checks a question, plus any more a parent gives (0048); a photo
+//      that can't be read is free the first 3 times);
 //   3. asks Claude to check the answer against the question and the reference answer (mathly's rubric for
 //      Math, a history teacher's for a bank whose subject is history, a literature teacher's for literature,
 //      a data-science teacher's for data);
 //   4. stores the grade, feedback and a worked solution (public.learn_written_store) and returns them;
 //      for History also a review: the question's tasks ticked one by one, and one or two improvements;
 //   5. tells the student's parents on that path, on their phones, that the question was checked and its
-//      grade (public.written_alert, 0040). This runs after the answer is returned and never delays it.
+//      grade (public.written_alert, 0040), and when that was the last try, that the tries ran out and
+//      more can be given on the Parent tab (0048). This runs after the answer is returned and never delays it.
 //
 // Secrets (Supabase: Edge Functions > Secrets): ANTHROPIC_API_KEY (required for checking),
 // CHECK_MODEL (optional). SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided by Supabase.
