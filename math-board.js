@@ -1,7 +1,8 @@
 // Copied from mathly (github.com/wzender/mathly, mathly2/static/math-board.js, commit e93dd6f). One change: the board's
 // copy of the question also reads flawless's question text (.qtext), and on a desktop screen the board starts on (it
 // stays off once the student turns it off; in mathly it starts off), and the board's copy of a question keeps its
-// lines and writes its math as text (a fraction as a/b), not as faint pictures. Its styles are in board.css.
+// lines and writes its math as text (a fraction as a/b), not as faint pictures; and handIn() lets a button outside the
+// board send it (shows the board first when it isn't showing), and send() says how it went. Its styles are in board.css.
 /* Mathly's sketch board. On a desktop screen it sits beside the exercise (the student turns it on from the sheet's
    header; this browser remembers the choice). On a phone or a tablet it opens full screen over the exercise, from
    the same button, and closes back to the question. Used by a skill's exercise, the practice exam, the unit quiz,
@@ -911,12 +912,22 @@ function pictureOf(k){
 async function send(){
   const b=el.querySelector(".mx-board-send"), p=page, say=t=>{ if(page===p) b.innerHTML=t; };
   const blob=await snapshot();
-  if(!blob){ say(`<span>הלוח ריק: אין מה להגיש</span>`); return setTimeout(()=>page===p&&drawSend(),2500); }
+  if(!blob){ say(`<span>הלוח ריק: אין מה להגיש</span>`); setTimeout(()=>page===p&&drawSend(),2500); return {empty:true}; }
   b.disabled=true; say(`<span>מגישים…</span>`);
   let r; try{ r=await hand(p,blob); }catch(e){ r={error:e.message}; }
   b.disabled=false; say(r?.error?`<span>⚠ ${r.error}</span>`:`${ic("done")}<span>${sendLabel?"נשלחה":`הוגשה לשאלה ${p+1}`}</span>`);
   if(r?.close&&full) return setTimeout(closeFull,900);   // done: back to the window that asked
   setTimeout(()=>page===p&&!b.disabled&&drawSend(),3000);
+  return r||{};
+}
+// a button outside the board hands it in: on a desktop screen it sends the board (showing it first if it is off);
+// on a phone it opens the board full screen, where its own send button hands it in
+function handIn(){
+  if(!hand||!layer) return Promise.resolve({none:true});
+  if(!desk()){ openFull(here(page)); return Promise.resolve({opened:true}); }
+  if(!shown()){ setOn(true); again(); return Promise.resolve({opened:true}); }
+  if(el.querySelector(".mx-board-send")?.disabled) return Promise.resolve({busy:true});
+  return send();
 }
 
 document.addEventListener("keydown",e=>{
@@ -948,7 +959,7 @@ function mount(sheetLayer,sketchKey,{pages:n=1,question=null,submit=null,turned=
   reset(); drawPages(); drawSend(); layer.append(el); fit(); autoQuestion();
 }
 const again=()=>mount(layer,base,{pages,question:source,submit:hand,turned:onPage,sendLabel});
-const here=p=>({host:layer,key:base,pages,page:p,question:source,submit:hand,turned:onPage});
+const here=p=>({host:layer,key:base,pages,page:p,question:source,submit:hand,turned:onPage,sendLabel});
 function toggle(){
   if(!desk()) return layer&&openFull(here(page));   // a phone: the board over the exercise
   setOn(!isOn()); if(layer) again();
@@ -979,5 +990,5 @@ function closeFull(){
 // the header's switch: beside the exercise on a desktop screen, full screen on a phone
 const button=()=>`<button class="mx-board-btn" data-board-toggle aria-pressed="${isOn()&&desk()}" title="לוח טיוטה">${ic("pen")}<span>לוח</span></button>`;
 
-window.MathlyBoard={button,mount,toggle,show,openFull,closeFull,isOn,desk,hasWork,workSig,pictureOf};
+window.MathlyBoard={button,mount,toggle,show,openFull,closeFull,isOn,desk,hasWork,workSig,pictureOf,handIn};
 })();

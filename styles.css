@@ -1005,3 +1005,10 @@ body:has(.trip.has-nav) .toast { bottom: calc(58px + env(safe-area-inset-bottom)
 .tmap-edge { position: absolute; left: 0; top: 120px; bottom: 0; width: 22px; z-index: 500; touch-action: pan-x pan-y;
              background: linear-gradient(to right, rgba(0,0,0,.10), transparent); border-radius: 0 8px 8px 0; }
 .trip.on-map-pane .ask { display: none; }
+
+/* Parent tab: written answers out of tries (0048) */
+.p-stuck { border-inline-start: 4px solid var(--bad); margin-bottom: 12px; }
+.p-stuck h3 { margin-top: 0; }
+.p-stuck .item .body { min-width: 0; flex: 1; }
+.p-stuck .item .sub bdi { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.p-stuck .item > button { width: auto; flex: none; }
