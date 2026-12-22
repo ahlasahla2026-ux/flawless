@@ -259,7 +259,9 @@ Then redeploy (Deployments > ... > Redeploy) so the function picks them up.
    [`0026`](supabase/migrations/0026_trip_languages.sql) to [`0028`](supabase/migrations/0028_trip_files_delete_emailed.sql),
    [`0029_trip_roles.sql`](supabase/migrations/0029_trip_roles.sql) (planners and travellers),
    and for the trip chat [`0030_trip_ask.sql`](supabase/migrations/0030_trip_ask.sql) and the edge function
-   `trip-ask` (with JWT verification on; see Ask about the trip below).
+   `trip-ask` (with JWT verification on; see Ask about the trip below). For the learning paths' chat and
+   materials: [`0047_path_ask.sql`](supabase/migrations/0047_path_ask.sql) and the edge function `path-ask`
+   (JWT verification on; see Ask about the material below).
 7. Optional check: **Table Editor** now lists `flawless_admins`, `members`, `activities`, `activity_members`,
    `trip_details`, `trip_plan` and `learning_path_details`, each marked as protected by RLS.
 
@@ -649,6 +651,28 @@ from `trip_costs()` ([`0031_trip_costs.sql`](supabase/migrations/0031_trip_costs
 trip or the admin can call; the translator now also keeps each translation's tokens. The prices are list prices,
 kept in `trip-costs.js`. The real bill is in the Claude Console (Usage and Cost, where a monthly spend limit can also
 be set) and the ElevenLabs dashboard.
+
+## Ask about the material (learning paths)
+
+A learning path's own page (its map of lessons) has the same kind of chat box at the bottom: **שאלו על החומר…**
+(`path-ask.js`), for example "תסביר לי שוב מה זה אימפריאליזם" or "מה כדאי לי לתרגל היום?". Everyone on the path
+can use it: the students, the parents and the admin. The + beside it adds photos, camera shots or PDFs to the
+path (textbook pages, a summary, a worksheet: `path-files.js`). They show in a **📎 חומרים** panel on the same
+page, where they open, and whoever added one (or the admin) can delete it. A photo is made smaller on the phone
+(2000 pixels on its long side) before it goes up.
+
+The edge function `path-ask` ([`supabase/functions/path-ask`](supabase/functions/path-ask)) checks that the person
+is on that path, then sends Claude (Haiku, with the same `ANTHROPIC_API_KEY`) the question, the last few questions
+and answers, and that path only: its lessons and topics with their study notes, the test date and plan, how far the
+person asking has got in each topic, and the text of its materials. Each material is read once and its text kept in
+`path_file_text`: a PDF's own text, or, for a photo or a scanned PDF, the text Claude copies out of it (up to 4 new
+materials per question; the rest on the next one). The bank's questions and right answers are never sent. The answer
+teaches (it explains the way for an exercise), comes in the question's language, and has buttons for the topics it's
+about, which open that topic's practice. The question and the answer aren't kept. Each path has 40 questions per 24
+hours (`PATH_ASK_DAILY`), counted in `path_ask_usage`
+([`0047_path_ask.sql`](supabase/migrations/0047_path_ask.sql), which also makes the private Storage bucket
+`path-files`); a question that fails doesn't count. `PATH_ASK_MODEL` changes the model. Deploy with JWT verification
+on (`supabase functions deploy path-ask`).
 
 ## Who can do what (enforced in the database)
 

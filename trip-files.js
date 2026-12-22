@@ -375,7 +375,9 @@ export async function openFile(supabase, f, { passes = [], title = '' } = {}) {
 
 // Three hidden pickers and a small menu to choose one. onPicked(files) gets what was
 // picked. Returns { inputs, open }: put inputs in the page, call open() from a tap.
-export function attachInputs(onPicked) {
+// words: the menu's words, for a screen in another language (a learning path's are Hebrew).
+const ADD_WORDS = { title: 'Add', cancel: 'Cancel', photos: 'Photos', camera: 'Camera', files: 'Files (PDF or pictures)' };
+export function attachInputs(onPicked, words = ADD_WORDS) {
   const make = (props) => {
     const input = el('input', { type: 'file', hidden: true, ...props });
     input.addEventListener('change', () => {
@@ -390,12 +392,13 @@ export function attachInputs(onPicked) {
   const docs = make({ accept: ACCEPT, multiple: true });
   const inputs = el('span', { class: 'fpickers', hidden: true }, photos, camera, docs);
   function open() {
-    const { body, close } = openSheet('Add', null, 'Cancel');
+    const w = { ...ADD_WORDS, ...words };
+    const { body, close } = openSheet(w.title, null, w.cancel);
     const pick = (input) => () => { close(); input.click(); };
-    body.append(el('div', { class: 'fmenu' },
-      el('button', { type: 'button', class: 'secondary', onclick: pick(photos) }, '\uD83D\uDDBC\uFE0F Photos'),
-      el('button', { type: 'button', class: 'secondary', onclick: pick(camera) }, '\uD83D\uDCF7 Camera'),
-      el('button', { type: 'button', class: 'secondary', onclick: pick(docs) }, '\uD83D\uDCC4 Files (PDF or pictures)')));
+    body.append(el('div', { class: 'fmenu', dir: w.dir || null },
+      el('button', { type: 'button', class: 'secondary', onclick: pick(photos) }, `\uD83D\uDDBC\uFE0F ${w.photos}`),
+      el('button', { type: 'button', class: 'secondary', onclick: pick(camera) }, `\uD83D\uDCF7 ${w.camera}`),
+      el('button', { type: 'button', class: 'secondary', onclick: pick(docs) }, `\uD83D\uDCC4 ${w.files}`)));
   }
   return { inputs, open };
 }

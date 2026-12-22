@@ -10,6 +10,10 @@
 // as the History path does (0013): the notes open above the first question, and the written
 // questions are answered (typed or photographed) and checked by AI.
 //
+// The path's own page (the map) has a chat box at the bottom, "שאלו על החומר" (path-ask.js), and
+// a + beside it that adds photos or PDFs to the path's materials (path-files.js, 0047), listed in
+// a "חומרים" panel on the same page. The chat answers from the topics' notes and the materials.
+//
 // A Math question has a sketch board for working it out (board.js, mathly's board): beside the
 // question on a desktop screen, full screen on a phone.
 import { el, run, toast } from './ui.js';
@@ -18,6 +22,8 @@ import { rich, drawing, shuffled, fill } from './learn-ui.js';
 import { testScreens } from './testplan.js';
 import { startTiming } from './timer.js';
 import { loadBoard, isMath, attachBoard } from './board.js';
+import { pathAskBar } from './path-ask.js';
+import { loadPathFiles, uploadPathFiles, materialsPanel } from './path-files.js';
 
 const STATE_ICON = { mastered: '\uD83D\uDC51', learning: '\u25D0', not_started: '\u25CB' };
 
@@ -64,11 +70,18 @@ export function openPath(view, supabase, pathId, onBack, start = null) {
 
   // ---- The map ---------------------------------------------------------------
 
+  // Who is looking, for the materials' delete buttons (the database checks it again).
+  let whoPromise = null;
+  const whoAmI = () => (whoPromise ||= Promise.all([supabase.auth.getSession(), supabase.rpc('whoami')])
+    .then(([s, w]) => ({ me: s.data?.session?.user?.id || null, isAdmin: !!w.data?.is_admin }))
+    .catch(() => ({ me: null, isAdmin: false })));
+
   async function drawMap() {
     const seq = ++drawSeq;
     show(el('p', { class: 'muted center' }, 'טוען…'));
-    // The test card is extra: if it can't load, the map still shows.
-    const [mapRes, cardRes] = await Promise.all([call('learn_map'), call('learn_test_card')]);
+    // The test card and the materials are extra: if they can't load, the map still shows.
+    const [mapRes, cardRes, filesRes, who] = await Promise.all([
+      call('learn_map'), call('learn_test_card'), loadPathFiles(supabase, pathId), whoAmI()]);
     if (seq !== drawSeq) return;
     const map = mapRes.data;
     if (!map) {
@@ -95,6 +108,7 @@ export function openPath(view, supabase, pathId, onBack, start = null) {
           el('div', { class: 'body' }, el('div', { class: 'title' }, s.name))))));
     });
 
+    const extra = askParts(map, filesRes, who);
     show(
       backButton('חזרה לדף הבית', onBack),
       el('section', { class: 'panel' },
@@ -107,7 +121,39 @@ export function openPath(view, supabase, pathId, onBack, start = null) {
             ? el('button', { type: 'button', class: 'secondary', onclick: drawReview }, `חזרה על טעויות (${map.review_count})`)
             : null)),
       cardRes.data ? tests.card(cardRes.data) : null,
-      ...lessons);
+      ...lessons,
+      ...extra);
+    if (extra.length) view.firstElementChild?.classList.add('with-ask');
+  }
+
+  // The materials panel and the chat box (with its +), once 0047 has run.
+  function askParts(map, filesRes, who) {
+    if (!filesRes.ok) return [];
+    const topics = new Map(map.lessons.flatMap((l) => l.skills.map((s) => [s.id, s.name])));
+    const bar = pathAskBar({
+      supabase, pathId, topics,
+      onOpenTopic: (id) => drawSkill(id),
+      onUpload: async (picked) => {
+        const n = await uploadPathFiles(supabase, pathId, picked);
+        if (n) {
+          toast(n === 1 ? 'החומר נוסף. אפשר לשאול עליו בצ׳אט.' : `${n} חומרים נוספו. אפשר לשאול עליהם בצ׳אט.`);
+          redrawKeepingScroll();
+        }
+      },
+    });
+    return [
+      materialsPanel({
+        supabase, files: filesRes.files, me: who.me, isAdmin: who.isAdmin,
+        onAdd: () => bar.openAdd(), onChange: redrawKeepingScroll,
+      }),
+      bar,
+    ];
+  }
+
+  async function redrawKeepingScroll() {
+    const y = window.scrollY;
+    await drawMap();
+    window.scrollTo(0, y);
   }
 
   // ---- Practising one skill ------------------------------------------------------
