@@ -104,7 +104,10 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
   let hasLinks = true;       // before 0041 ran, plan items have no links
   // The bar at the bottom (a rail on the left on a wide screen): the trip itself, and its
   // phrasebook. Switching adds no Back step: Back leaves the trip, as in apps.
-  let section = 'trip';      // 'trip', 'translate' or 'phrases'
+  // 'trip', 'translate', 'phrases' or 'more' (planners); this browser tab remembers it per trip.
+  const sectionKey = `flawless.trip.section.${trip.id}`;
+  let section = (() => { try { return sessionStorage.getItem(sectionKey) || 'trip'; } catch { return 'trip'; } })();
+  let tripY = null;          // where the Trip section was scrolled when another section opened
   // The translator, once opened, stays running beside the other sections (its microphone,
   // its connection and what was said), until the trip is left.
   let trHost = null;         // the translator's own box, moved in and out of the page
@@ -183,7 +186,23 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
     if (mapCtl) { mapCtl.remove(); mapCtl = null; }
     stopPeople();
     if (leaveSection) { leaveSection(); leaveSection = null; }
+    if (!keepScroll) view.replaceChildren(tripRoot = el('p', { class: 'muted center' }, 'Loading\u2026'));
+    const items = cached && planItems ? planItems : await load();
+    if (seq !== drawSeq) return;
+    if (!items) {
+      view.replaceChildren(backButton(), el('p', { class: 'empty' }, 'This trip couldn\u2019t be loaded.'));
+      return;
+    }
+
+    planItems = items;
+    // The other sections (after loading: the trip's languages and files decide which there are).
     if (section !== 'trip' && !navSections().includes(section)) section = 'trip';
+    if (section === 'more') {
+      view.replaceChildren(tripRoot = el('div', { class: 'trip trip-wide has-nav on-more' },
+        backButton(), morePage(), ...navBits()));
+      window.scrollTo(0, 0);
+      return;
+    }
     if (section === 'translate') {
       view.replaceChildren(tripRoot = el('div', { class: 'trip trip-wide has-nav on-translate' },
         backButton(), offline ? translatorOffline() : translatorBox(), ...navBits()));
@@ -199,15 +218,6 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
       window.scrollTo(0, 0);
       return;
     }
-    if (!keepScroll) view.replaceChildren(tripRoot = el('p', { class: 'muted center' }, 'Loading\u2026'));
-    const items = cached && planItems ? planItems : await load();
-    if (seq !== drawSeq) return;
-    if (!items) {
-      view.replaceChildren(backButton(), el('p', { class: 'empty' }, 'This trip couldn\u2019t be loaded.'));
-      return;
-    }
-
-    planItems = items;
     const today = todayIso();
     const days = tripDays(trip, items);
     const pageItem = pageId ? items.find((i) => i.id === pageId) : null;
@@ -605,7 +615,7 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
   // The sections in the bar: the trip, the live translator, and a phrasebook when the trip's
   // language has one.
   function navSections() {
-    return ['trip', 'translate', ...(phrasebooksFor(trip.languages).length ? ['phrases'] : [])];
+    return ['trip', 'translate', ...(phrasebooksFor(trip.languages).length ? ['phrases'] : []), ...(canPlan ? ['more'] : [])];
   }
   function navBar() {
     const book = phrasebooksFor(trip.languages)[0];
@@ -616,7 +626,8 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
     return el('nav', { class: 'tnav', 'aria-label': 'Trip sections' },
       item('trip', '\uD83D\uDDFA\uFE0F', 'Trip'),
       item('translate', '\uD83D\uDDE3\uFE0F', 'Translate', trLive ? ' live' : '', trLive ? 'Translate (translating now)' : null),
-      book ? item('phrases', '\uD83D\uDCAC', 'Phrases') : null);
+      book ? item('phrases', '\uD83D\uDCAC', 'Phrases') : null,
+      canPlan ? item('more', '\u22EF', 'More') : null);
   }
   // The bar, and while this phone translates from another section, a pill back to it.
   function navBits() {
@@ -668,7 +679,14 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
       if (id === 'trip' && pageId) closePage(); // the Trip tab again: back to the whole trip
       return;
     }
-    const go = () => { pageId = null; section = id; draw({ cached: section === 'trip' && planItems.length > 0 }); };
+    const go = () => {
+      if (section === 'trip') tripY = window.scrollY;
+      pageId = null;
+      section = id;
+      try { sessionStorage.setItem(sectionKey, id); } catch { /* private mode */ }
+      if (id === 'trip') draw({ cached: planItems.length > 0, restoreY: tripY });
+      else draw({ cached: planItems.length > 0 });
+    };
     leavePlace(go);
   }
 
@@ -694,19 +712,25 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
       trip.notes ? el('p', { class: 'thero-notes' }, trip.notes) : null,
       offline ? el('p', { class: 'thero-saved' },
         `Offline copy from ${new Date(offline.saved_at).toLocaleString()}`) : null,
-      !offline && filesOk ? (savedNote = el('p', { class: 'thero-saved' }, savedText)) : null),
-    el('div', { class: 'thero-actions' },
-      canPlan && filesOk ? el('button', {
-        type: 'button', class: 'secondary small thero-mail',
-        onclick: () => openTripEmail(supabase, trip),
-      }, '\uD83D\uDCE7 Email confirmations to this trip') : null,
-      canPlan && filesOk ? el('button', {
-        type: 'button', class: 'secondary small thero-phone',
-        onclick: () => openPhoneShare(supabase, trip),
-      }, '\uD83D\uDCF1 Share to this trip from your phone') : null,
-      canPlan ? el('button', { type: 'button', class: 'secondary small thero-edit', onclick: editTrip }, 'Edit trip') : null,
-      canPlan ? el('button', { type: 'button', class: 'secondary small thero-cost', onclick: () => openCosts(supabase, trip) },
-        '\uD83D\uDCB0 Usage and cost') : null));
+      !offline && filesOk ? (savedNote = el('p', { class: 'thero-saved' }, savedText)) : null));
+  }
+
+  // More (planners): the trip's settings and ways in, out of the top card.
+  function morePage() {
+    const row = (cls, icon, title, text, onclick) => el('button', { type: 'button', class: `tmore-row ${cls}`, onclick },
+      el('span', { class: 'tmore-icon', 'aria-hidden': 'true' }, icon),
+      el('span', { class: 'tmore-text' }, el('span', { class: 'tmore-title' }, title), el('span', { class: 'tmore-sub' }, text)),
+      el('span', { class: 'tmore-go', 'aria-hidden': 'true' }, '\u203A'));
+    return el('section', { class: 'tmore', 'aria-label': 'More' },
+      el('h2', { class: 'tmore-head' }, trip.name),
+      el('div', { class: 'panel tmore-list' },
+        filesOk ? row('thero-mail', '\uD83D\uDCE7', 'Email confirmations to this trip', 'Forward a booking email and it lands on its day',
+          () => openTripEmail(supabase, trip)) : null,
+        filesOk ? row('thero-phone', '\uD83D\uDCF1', 'Share to this trip from your phone', 'Send files and emails here from other apps',
+          () => openPhoneShare(supabase, trip)) : null,
+        row('thero-edit', '\u270F\uFE0F', 'Edit trip', 'Name, dates, destination and languages', editTrip),
+        row('thero-cost', '\uD83D\uDCB0', 'Usage and cost', 'What the chat and the translator have used',
+          () => openCosts(supabase, trip))));
   }
 
   function itemRow(i, days, stop) {
@@ -820,9 +844,17 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
   }
   function stopListening() {
     window.removeEventListener('popstate', onPop);
+    view.removeEventListener('focusin', onFocusIn);
+    view.removeEventListener('focusout', onFocusOut);
     wideQuery?.removeEventListener?.('change', onWidth);
   }
   window.addEventListener('popstate', onPop);
+  // Typing on a phone: the bar steps aside so the box sits right on the keyboard.
+  const isTyping = (t) => t && (t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && !/^(button|checkbox|radio|file|range|submit|color)$/.test(t.type)) || t.isContentEditable);
+  const onFocusIn = (e) => { if (isTyping(e.target) && !wideScreen()) tripRoot?.classList?.add('kb-open'); };
+  const onFocusOut = () => { setTimeout(() => { if (!isTyping(document.activeElement)) tripRoot?.classList?.remove('kb-open'); }, 50); };
+  view.addEventListener('focusin', onFocusIn);
+  view.addEventListener('focusout', onFocusOut);
   wideQuery?.addEventListener?.('change', onWidth);
 
   // One place or plan item as a page: when, where (a small map, directions), its links
