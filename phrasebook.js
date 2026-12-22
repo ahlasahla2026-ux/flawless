@@ -39,14 +39,33 @@ function voiceFor(synth, tag) {
     || voices.find((v) => v.lang?.toLowerCase().startsWith(base)) || null;
 }
 
+// The phrasebook in a sheet (kept for places outside a trip's tabs).
 export function openPhrasebook(book) {
-  const synth = typeof window !== 'undefined' && typeof window.SpeechSynthesisUtterance === 'function' ? window.speechSynthesis : null;
+  const synth = phoneVoice();
+  const { body } = openSheet(`\uD83D\uDDE3\uFE0F ${book.name} phrases`, () => synth?.cancel());
+  fillPhrasebook(body, book, synth);
+}
+
+// The phrasebook as a page of its own (the trip's Phrases tab). stop() silences it on leaving.
+export function phrasebookPage(book) {
+  const synth = phoneVoice();
+  const node = el('section', { class: 'tphrases', 'aria-label': `${book.name} phrases` },
+    el('h2', { class: 'tphrases-title' }, `\uD83D\uDCAC ${book.name} phrases`));
+  const body = el('div', {});
+  node.append(body);
+  fillPhrasebook(body, book, synth);
+  return { node, stop: () => { synth?.cancel(); node.querySelectorAll('.pbig').forEach((b) => b.remove()); } };
+}
+
+function phoneVoice() {
+  return typeof window !== 'undefined' && typeof window.SpeechSynthesisUtterance === 'function' ? window.speechSynthesis : null;
+}
+
+function fillPhrasebook(body, book, synth) {
   const phrases = allPhrases(book);
   let group = 'all';
   let query = '';
   let slow = slowGet();
-
-  const { body } = openSheet(`\uD83D\uDDE3\uFE0F ${book.name} phrases`, () => synth?.cancel());
   body.classList.add('pbook');
 
   function speak(p, button) {
@@ -74,7 +93,7 @@ export function openPhrasebook(book) {
       el('div', { class: 'pbig-acts' },
         synth ? el('button', { type: 'button', onclick: (e) => { e.stopPropagation(); speak(p, e.currentTarget); } }, '\u25B6 Play') : null,
         el('button', { type: 'button', class: 'secondary', onclick: close }, 'Close')));
-    (body.closest('dialog') || document.body).append(big);
+    (body.closest('dialog') || body).append(big);
   }
 
   function card(p) {
