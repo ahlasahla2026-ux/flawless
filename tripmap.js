@@ -425,6 +425,8 @@ export async function makeTripMap(box, { onMovePin, filesOf = () => null, onOpen
       m.openPopup();
       return true;
     },
+    // The box changed size (the phone's pinned map shrinking or growing): keep the centre.
+    resize() { map.invalidateSize(); },
     remove() { map.remove(); },
   };
 }
