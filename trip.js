@@ -91,6 +91,7 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
   let mapSection = null;
   let dayFilter;           // the day the map shows ("YYYY-MM-DD"), 'ideas', or null for all; undefined: not chosen yet
   let refreshMap = () => {}; // redraws the day chips and the pins after dayFilter changes
+  let pickDay = () => {};    // a day's name tapped in the list: that day on the map
   let planItems = [];        // the plan as last drawn, for the translator's "where" list
   let tab = 'plan';          // 'plan', 'files' (every file, by date) or 'todo' (the to-do list)
   let todos = [];            // the trip's to-dos (trip_todos); todosOk is false before 0032 ran
@@ -245,9 +246,13 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
     const dayPanels = days.map((day, index) => {
       const dayItems = items.filter((i) => i.day === day);
       const label = dayLabel(day);
-      return el('section', { class: 'panel tday' + (day === today ? ' today' : '') },
+      return el('section', { class: 'panel tday' + (day === today ? ' today' : ''), 'data-day': day },
         el('div', { class: 'tday-head' },
-          el('div', {},
+          // A day with places on the map: tapping its name shows that day there, like its pin.
+          el(stops.some((s) => s.day === day) ? 'button' : 'div', stops.some((s) => s.day === day) ? {
+            type: 'button', class: 'tday-pick', 'aria-pressed': String(dayFilter === day),
+            'aria-label': `Show ${label} on the map`, onclick: () => pickDay(day),
+          } : {},
             el('div', { class: 'tday-num' },
               hasPlaces ? el('span', { class: 'tdot', style: `--c:${dayColor(index)}`, 'aria-hidden': 'true' }) : null,
               label, day === today ? el('span', { class: 'tnow' }, 'Today') : null),
@@ -448,7 +453,7 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
       const chip = (value, text, color) => el('button', {
         type: 'button', class: 'tchip', 'aria-pressed': String(dayFilter === value),
         style: color ? `--c:${color}` : null,
-        onclick: () => { dayFilter = value; drawChips(); showStops({ pan: true }); },
+        onclick: () => { dayFilter = value; drawChips(); markDays(); showStops({ pan: true }); },
       }, text);
       // replaceChildren is the browser's own: unlike el(), it writes a null as the text "null".
       chips.replaceChildren(...[
@@ -457,14 +462,46 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
         stops.some((s) => !s.day) ? chip('ideas', 'Ideas', dayColor(-1)) : null,
       ].filter(Boolean));
     };
+    // With no day chosen the map shows the days, one pin each, at the place nearest the
+    // middle of that day's places; tapping one opens that day.
+    const dayPins = chipDays.map((d) => {
+      const own = stops.filter((s) => s.day === d);
+      const lat = own.reduce((a, s) => a + s.lat, 0) / own.length;
+      const lng = own.reduce((a, s) => a + s.lng, 0) / own.length;
+      const at = own.reduce((best, s) => ((s.lat - lat) ** 2 + (s.lng - lng) ** 2 < (best.lat - lat) ** 2 + (best.lng - lng) ** 2 ? s : best));
+      const index = days.indexOf(d);
+      const label = dayLabel(d);
+      const number = /^Day (\d+)$/.exec(label)?.[1] || null;
+      return { key: d, lat: at.lat, lng: at.lng, color: dayColor(index), number, count: own.length,
+        title: `${label} \u00b7 ${own.length === 1 ? '1 place' : `${own.length} places`}` };
+    });
     const showStops = ({ pan = false } = {}) => {
-      const list = shown();
-      mapCtl?.show(list.length ? list : stops, { pan });
+      if (dayFilter === null && dayPins.length) mapCtl?.showDays(dayPins, { pan });
+      else {
+        const list = shown();
+        mapCtl?.show(list.length ? list : stops, { pan });
+      }
       status.textContent = stops.length ? '' : 'No places on the map yet.';
+    };
+    const openDay = (day) => {
+      dayFilter = day;
+      drawChips();
+      markDays();
+      showStops({ pan: true });
+      // Beside the map (a wide screen), the list goes to that day too.
+      if (wideScreen()) [...view.querySelectorAll('.tday[data-day]')].find((p) => p.dataset.day === day)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     };
     if (dayFilter !== null && dayFilter !== 'ideas' && !chipDays.includes(dayFilter)) dayFilter = null;
     drawChips();
-    refreshMap = () => { drawChips(); showStops(); };
+    refreshMap = () => { drawChips(); markDays(); showStops(); };
+    // A day's name tapped in the list: that day on the map; on a phone the map comes into view.
+    pickDay = (day) => {
+      dayFilter = day;
+      drawChips();
+      markDays();
+      showStops({ pan: true });
+      if (!wideScreen()) box.closest('.tmap')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
 
     const findButton = canPlan && missing.length
       ? el('button', { type: 'button', class: 'secondary small', onclick: (e) => findMissing(e.currentTarget, missing) },
@@ -504,6 +541,7 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
       onOpenItem: (item) => itemView(days, item),
       // With a place open beside the map, a tapped pin opens that place in the panel
       // (like a maps app); otherwise it brings the pin's row into view.
+      onDay: openDay,
       onSelect: (id) => {
         const s = paneOpen() ? stops.find((x) => x.item.id === id) : null;
         if (s) itemView(days, s.item); else showRow(id);
@@ -526,6 +564,13 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
   // A place's details are open in the panel beside the list (a wide screen, the plan).
   function paneOpen() {
     return !!pageId && section === 'trip' && tab === 'plan' && wideScreen();
+  }
+
+  // The day names in the list show which day the map is on.
+  function markDays() {
+    view.querySelectorAll('.tday[data-day] .tday-pick').forEach((b) => {
+      b.setAttribute('aria-pressed', String(b.closest('.tday').dataset.day === dayFilter));
+    });
   }
 
   // The map stands beside the list (styles.css, same width).
