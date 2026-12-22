@@ -462,7 +462,12 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
       filesOf: (id) => fileCount(id),
       onOpenFiles: filesOk ? (item) => itemView(days, item) : null,
       onOpenItem: (item) => itemView(days, item),
-      onSelect: showRow,
+      // With a place open beside the map, a tapped pin opens that place in the panel
+      // (like a maps app); otherwise it brings the pin's row into view.
+      onSelect: (id) => {
+        const s = paneOpen() ? stops.find((x) => x.item.id === id) : null;
+        if (s) itemView(days, s.item); else showRow(id);
+      },
       view: mapView,
       onView: (v) => { mapView = v; },
     })
@@ -476,6 +481,11 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
         box.replaceChildren(el('p', { class: 'tmap-off' }, 'The map couldn\u2019t load. It needs an internet connection.'));
       });
     return section;
+  }
+
+  // A place's details are open in the panel beside the list (a wide screen, the plan).
+  function paneOpen() {
+    return !!pageId && tab === 'plan' && wideScreen();
   }
 
   // The map stands beside the list (styles.css, same width).
@@ -612,7 +622,8 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
       ? el('button', {
         type: 'button', class: 'tpin', style: `--c:${stop.color}`,
         'aria-label': `Show \u201c${i.title}\u201d on the map`,
-        onclick: (e) => { e.stopPropagation(); focusOnMap(stop); },
+        // With a place open in the panel, its pin opens this place there instead.
+        onclick: (e) => { e.stopPropagation(); if (paneOpen()) itemView(days, i); else focusOnMap(stop); },
         onkeydown: (e) => e.stopPropagation(),
       }, stop.number ? String(stop.number) : '\u2605')
       : null;
