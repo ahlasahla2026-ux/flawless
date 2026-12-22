@@ -23,7 +23,7 @@ import { loadTodos, todoTab, placeTodos, openCount } from './trip-todos.js';
 import { openTripEmail } from './trip-email.js';
 import { openPhoneShare } from './trip-phone.js';
 import { peopleTab, resumeSharing, isSharing } from './trip-people.js';
-import { phrasebooksFor, openPhrasebook } from './phrasebook.js';
+import { phrasebooksFor, phrasebookPage } from './phrasebook.js';
 
 const MAX_DAYS = 60; // a longer trip shows only the days that have something planned
 const dayFmt = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
@@ -102,6 +102,11 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
   let focusRow = null;       // the row to put the keyboard back on when a place closes
   let mapView = null;        // where the person left the map { lat, lng, zoom }: the next map opens there
   let hasLinks = true;       // before 0041 ran, plan items have no links
+  // The bar at the bottom (a rail on the left on a wide screen): the trip itself, and its
+  // phrasebook. Switching adds no Back step: Back leaves the trip, as in apps.
+  let section = 'trip';      // 'trip' or 'phrases'
+  let afterBack = null;      // where to go once Back has closed an open place (another section or tab)
+  let leaveSection = null;   // stops what the current section left running (the phrase voice)
   const stopPeople = () => { if (peopleCtl) { peopleCtl.stop(); peopleCtl = null; } };
   if (!offline && supabase) resumeSharing(supabase, trip);
 
@@ -171,6 +176,17 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
     const scrollY = window.scrollY;
     if (mapCtl) { mapCtl.remove(); mapCtl = null; }
     stopPeople();
+    if (leaveSection) { leaveSection(); leaveSection = null; }
+    if (section !== 'trip' && !navSections().includes(section)) section = 'trip';
+    if (section === 'phrases') {
+      // The phrasebook works from the phone alone: no plan, map or network needed.
+      const page = phrasebookPage(phrasebooksFor(trip.languages)[0]);
+      leaveSection = page.stop;
+      view.replaceChildren(tripRoot = el('div', { class: 'trip trip-wide has-nav on-phrases' },
+        backButton(), page.node, navBar()));
+      window.scrollTo(0, 0);
+      return;
+    }
     if (!keepScroll) view.replaceChildren(el('p', { class: 'muted center' }, 'Loading\u2026'));
     const items = cached && planItems ? planItems : await load();
     if (seq !== drawSeq) return;
@@ -188,6 +204,7 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
     // it's a page of its own.
     const wideNow = wideScreen();
     const paneItem = pageItem && wideNow && tab === 'plan' ? pageItem : null;
+    const nav = navSections().length > 1;
     if (pageItem && wideNow && !paneItem) pageId = null; // another tab on a wide screen: the place closes
     if (pageItem && !wideNow) {
       view.replaceChildren(tripRoot = itemPage(seq, days, items, pageItem));
@@ -285,7 +302,7 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
         }
       },
     }) : null;
-    view.replaceChildren(tripRoot = el('div', { class: 'trip trip-wide' + (bar ? ' with-ask' : '') + (showPeople || showFiles || showTodos ? '' : ' on-plan') },
+    view.replaceChildren(tripRoot = el('div', { class: 'trip trip-wide' + (bar ? ' with-ask' : '') + (nav ? ' has-nav' : '') + (showPeople || showFiles || showTodos ? '' : ' on-plan') },
       backButton(),
       hero(),
       filesOk || todosOk || !offline ? tabs() : null,
@@ -304,7 +321,8 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
               : el('p', { class: 'empty' }, 'Nothing planned yet.'),
             ...dayPanels,
             ideasPanel))]),
-      bar));
+      bar,
+      nav ? navBar() : null));
     window.scrollTo(0, restoreY != null ? restoreY : keepScroll ? scrollY : 0);
     if (pane) pane.querySelector('h2')?.focus({ preventScroll: true });
     else if (focusRow) {
@@ -331,7 +349,7 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
   function tabs() {
     const tabBtn = (id, label) => el('button', {
       type: 'button', role: 'tab', class: 'ttab', 'aria-selected': String(tab === id),
-      onclick: () => { if (tab !== id) { tab = id; draw(); } },
+      onclick: () => { if (tab !== id) leavePlace(() => { pageId = null; tab = id; draw(); }); },
     }, label);
     return el('nav', { class: 'ttabs', role: 'tablist' },
       tabBtn('plan', '\uD83D\uDDD3\uFE0F Plan'),
@@ -485,7 +503,7 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
 
   // A place's details are open in the panel beside the list (a wide screen, the plan).
   function paneOpen() {
-    return !!pageId && tab === 'plan' && wideScreen();
+    return !!pageId && section === 'trip' && tab === 'plan' && wideScreen();
   }
 
   // The map stands beside the list (styles.css, same width).
@@ -572,6 +590,36 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
     return el('button', { type: 'button', class: 'secondary small back', onclick: () => { stopPeople(); stopListening(); onBack(); } }, '\u2190 Back');
   }
 
+  // The sections in the bar: the trip, and a phrasebook when the trip's language has one.
+  function navSections() {
+    return ['trip', ...(phrasebooksFor(trip.languages).length ? ['phrases'] : [])];
+  }
+  function navBar() {
+    const book = phrasebooksFor(trip.languages)[0];
+    const item = (id, icon, label) => el('button', {
+      type: 'button', class: 'tnav-item', 'aria-current': section === id ? 'page' : null,
+      onclick: () => goSection(id),
+    }, el('span', { class: 'tnav-icon', 'aria-hidden': 'true' }, icon), el('span', { class: 'tnav-label' }, label));
+    return el('nav', { class: 'tnav', 'aria-label': 'Trip sections' },
+      item('trip', '\uD83D\uDDFA\uFE0F', 'Trip'),
+      book ? item('phrases', '\uD83D\uDCAC', 'Phrases') : null);
+  }
+  function goSection(id) {
+    if (id === section) {
+      if (id === 'trip' && pageId) closePage(); // the Trip tab again: back to the whole trip
+      return;
+    }
+    const go = () => { pageId = null; section = id; draw({ cached: section === 'trip' && planItems.length > 0 }); };
+    leavePlace(go);
+  }
+
+  // Leave an open place before going elsewhere: its Back step is used up first, so a later
+  // Back leaves the trip rather than reopening nothing.
+  function leavePlace(go) {
+    if (pageId && window.history.state?.tripItem) { afterBack = go; window.history.back(); return; } // onPop goes on
+    go();
+  }
+
   function hero() {
     const when = tripWhen(trip);
     // Two groups: on a phone they read as one column (display: contents); on a wide
@@ -598,11 +646,6 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
           openTranslator(view, supabase, trip, { items: planItems, onBack: () => draw() });
         },
       }, '\uD83D\uDDE3\uFE0F Live translator'),
-      // A phrasebook for each of the trip's languages that has one: fixed phrases, the phone's
-      // own voice, offline too (phrasebook.js).
-      ...phrasebooksFor(trip.languages).map((book) => el('button', {
-        type: 'button', class: 'secondary thero-phrases', onclick: () => openPhrasebook(book),
-      }, `\uD83D\uDCAC ${book.name} phrases`)),
       canPlan && filesOk ? el('button', {
         type: 'button', class: 'secondary small thero-mail',
         onclick: () => openTripEmail(supabase, trip),
@@ -689,6 +732,7 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
       window.history.replaceState({ ...(window.history.state || {}), tripItem: i.id }, '');
     }
     pageId = i.id;
+    section = 'trip';
     if (wide) {
       tab = 'plan';
       draw({ keepScroll: true, cached: true });
@@ -714,7 +758,10 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
   // Back pressed while a place is open; and a window crossing the wide-screen width.
   function onPop() {
     if (!tripRoot || !tripRoot.isConnected) { stopListening(); return; }
-    if (pageId && window.history.state?.tripItem !== pageId) closeNow();
+    if (pageId && window.history.state?.tripItem !== pageId) {
+      if (afterBack) { const go = afterBack; afterBack = null; go(); return; }
+      closeNow();
+    }
   }
   const wideQuery = typeof window.matchMedia === 'function' ? window.matchMedia('(min-width: 1024px)') : null;
   function onWidth() {

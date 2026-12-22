@@ -666,6 +666,22 @@ ul.mini li:first-child { border-top: 0; }
 .tfiles-tab .fshow { margin-bottom: 12px; }
 .tfiles-tab .tday { margin-bottom: 12px; }
 .fall .fsub { display: block; }
+/* The trip's sections: a bar at the bottom on a phone (a rail on the left on a wide screen) */
+.trip.has-nav { --tnav-h: calc(58px + env(safe-area-inset-bottom)); padding-bottom: calc(var(--tnav-h) + 16px); }
+.trip.has-nav.with-ask { padding-bottom: calc(var(--tnav-h) + 96px); }
+.tnav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 25; display: flex; justify-content: center;
+        background: var(--card); border-top: 1px solid var(--line);
+        padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+.tnav-item { flex: 1 1 0; max-width: 160px; min-height: 58px; display: flex; flex-direction: column; align-items: center;
+             justify-content: center; gap: 2px; padding: 6px 4px; margin: 0; border: 0; border-radius: 0;
+             background: transparent; color: var(--muted); font-size: .75rem; font-weight: 600; }
+.tnav-icon { font-size: 1.35rem; line-height: 1; }
+.tnav-item[aria-current="page"] { color: var(--accent); }
+.tnav-item[aria-current="page"] .tnav-icon { background: var(--accent-soft); border-radius: 999px; padding: 2px 14px; }
+.trip.has-nav .ask { bottom: var(--tnav-h); }
+.trip.has-nav .ask-bar { padding-bottom: 10px; }
+body:has(.trip.has-nav) .toast { bottom: calc(58px + env(safe-area-inset-bottom) + 14px); }
+.tphrases-title { margin: 4px 0 12px; }
 /* "Ask about the trip": a chat box at the bottom of the screen (planners), with the + menu */
 .trip.with-ask { padding-bottom: 96px; }
 .ask { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; pointer-events: none; }
@@ -841,6 +857,16 @@ ul.mini li:first-child { border-top: 0; }
 }
 
 @media (min-width: 1024px) {
+  /* The trip's sections as a slim rail on the left */
+  .trip.has-nav { padding-left: 72px; padding-bottom: 24px; }
+  .trip.has-nav.with-ask { padding-bottom: 24px; }
+  .tnav { top: 0; right: auto; width: 72px; flex-direction: column; justify-content: flex-start; gap: 4px;
+          padding: max(20px, env(safe-area-inset-top)) 0 16px env(safe-area-inset-left); border-top: 0; border-right: 1px solid var(--line); }
+  .tnav-item { flex: 0 0 auto; min-height: 64px; max-width: none; }
+  .trip.has-nav .ask { bottom: 24px; }
+  .trip.has-nav .ask-bar { padding-bottom: 8px; }
+  body:has(.trip.has-nav) .toast { bottom: 20px; }
+  .tphrases { max-width: 760px; margin: 0 auto; }
   main:has(.trip-wide) { max-width: 1680px; padding-left: 24px; padding-right: 24px; }
 
   /* The hero as one slim band: the trip on the left, its buttons on the right. */
