@@ -117,6 +117,7 @@ export async function makeTripMap(box, { onMovePin, filesOf = () => null, onOpen
   const layer = L.layerGroup().addTo(map);
   const pins = new Map(); // item id -> marker
   const people = L.layerGroup().addTo(map);
+  const arrows = L.layerGroup().addTo(map); // the dashed flight paths from day to day
   const folks = new Map(); // user id -> marker
   let me = null;
   let placed = false;   // the map has its first view; from now on only the person zooms
@@ -176,8 +177,9 @@ export async function makeTripMap(box, { onMovePin, filesOf = () => null, onOpen
   // A day's pin (the whole trip at a glance): its number in a rounded square of the day's
   // colour, with how many places it has. Numbers only: nothing typed by people.
   // dx: moved sideways by that many pixels, so days at the same spot sit side by side.
-  function dayIcon(d, dx = 0) {
-    const html = `<span class="mday" style="--c:${d.color}"><b>${Number(d.number) || '\u2022'}</b>${d.count > 1 ? `<i>${Number(d.count)}</i>` : ''}</span>`;
+  // dim: another day is chosen; this one stays in view, faded.
+  function dayIcon(d, dx = 0, dim = false) {
+    const html = `<span class="mday${dim ? ' dim' : ''}" style="--c:${d.color}"><b>${Number(d.number) || '\u2022'}</b>${d.count > 1 ? `<i>${Number(d.count)}</i>` : ''}</span>`;
     return L.divIcon({ html, className: 'mday-wrap', iconSize: [34, 34], iconAnchor: [17 - dx, 17], popupAnchor: [dx, -18] });
   }
 
@@ -199,11 +201,94 @@ export async function makeTripMap(box, { onMovePin, filesOf = () => null, onOpen
     for (const g of groups) {
       g.pins.forEach((pin, i) => {
         const dx = Math.round((i - (g.pins.length - 1) / 2) * DAY_GAP);
-        if (pin.dx !== dx) { pin.dx = dx; pin.m.setIcon(dayIcon(pin.d, dx)); }
+        if (pin.dx !== dx) { pin.dx = dx; pin.m.setIcon(dayIcon(pin.d, dx, pin.dim)); }
       });
     }
+    drawArrows();
   }
-  map.on('zoomend', layoutDays);
+  map.on('zoomend', () => { layoutDays(); if (!dayPins.length) drawArrows(); });
+
+  // Day to day, in trip order: gray dashed arcs like a flight route, each ending in an
+  // open arrowhead just short of the next day's pin. Drawn on the screen, again after
+  // every zoom, so the curve and the gap at the pins keep their size.
+  let dayOrder = [];   // every day's pin spot, in order (also the chosen day's)
+  let dayFocus = null; // the chosen day, or null
+  const ARC_TRIM = 22; // px left clear at each pin
+  function arc(a, b) {
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const len = Math.hypot(dx, dy);
+    if (len < ARC_TRIM * 2 + 12) return null; // the pins touch: no room for an arrow
+    const bend = Math.min(len * 0.22, 140);
+    const c = { x: (a.x + b.x) / 2 + (dy / len) * bend, y: (a.y + b.y) / 2 - (dx / len) * bend };
+    const at = (t) => ({
+      x: (1 - t) * (1 - t) * a.x + 2 * (1 - t) * t * c.x + t * t * b.x,
+      y: (1 - t) * (1 - t) * a.y + 2 * (1 - t) * t * c.y + t * t * b.y,
+    });
+    const all = [];
+    let run = 0;
+    for (let k = 0; k <= 48; k++) {
+      const p = at(k / 48);
+      if (all.length) run += Math.hypot(p.x - all[all.length - 1].x, p.y - all[all.length - 1].y);
+      all.push({ ...p, run });
+    }
+    const line = all.filter((p) => p.run >= ARC_TRIM && p.run <= run - ARC_TRIM);
+    if (line.length < 2) return null;
+    const tip = line[line.length - 1];
+    const prev = line[line.length - 2];
+    const ul = Math.hypot(tip.x - prev.x, tip.y - prev.y) || 1;
+    const ux = (tip.x - prev.x) / ul;
+    const uy = (tip.y - prev.y) / ul;
+    const wing = (sign) => {
+      const an = sign * 0.5; // about 28 degrees
+      const rx = ux * Math.cos(an) - uy * Math.sin(an);
+      const ry = ux * Math.sin(an) + uy * Math.cos(an);
+      return { x: tip.x - rx * 10, y: tip.y - ry * 10 };
+    };
+    return { line, head: [wing(1), tip, wing(-1)] };
+  }
+  function drawArrows() {
+    arrows.clearLayers();
+    if (dayOrder.length < 2 || !map.latLngToLayerPoint || !map.layerPointToLatLng) return;
+    const dxOf = new Map(dayPins.map((p) => [p.d.key, p.dx || 0]));
+    const spot = (d) => { const p = map.latLngToLayerPoint([d.lat, d.lng]); return { x: p.x + (dxOf.get(d.key) || 0), y: p.y }; };
+    const ll = (pts) => pts.map((p) => map.layerPointToLatLng([p.x, p.y]));
+    const dim = !!dayFocus;
+    const halo = { color: '#ffffff', weight: 5.5, opacity: dim ? 0.3 : 0.65, interactive: false, lineCap: 'round', lineJoin: 'round' };
+    const ink = { color: '#475569', weight: 2.5, opacity: dim ? 0.4 : 0.9, interactive: false, lineCap: 'round', lineJoin: 'round' };
+    for (let i = 0; i < dayOrder.length - 1; i++) {
+      const path = arc(spot(dayOrder[i]), spot(dayOrder[i + 1]));
+      if (!path) continue;
+      const line = ll(path.line);
+      const head = ll(path.head);
+      L.polyline(line, halo).addTo(arrows);
+      L.polyline(head, halo).addTo(arrows);
+      L.polyline(line, { ...ink, dashArray: '8 7', className: 'mday-arc' }).addTo(arrows);
+      L.polyline(head, { ...ink, className: 'mday-head' }).addTo(arrows);
+    }
+  }
+
+  // The places themselves: a numbered pin each, a day's places joined by a dashed line.
+  function addStops(stops) {
+    const byDay = new Map();
+    for (const s of stops) {
+      const m = L.marker([s.lat, s.lng], { icon: icon(s), title: s.item.title, keyboard: true });
+      m.bindPopup(() => popup(s), { maxWidth: 260 });
+      if (onSelect) m.on('click', () => onSelect(s.item.id));
+      m.addTo(layer);
+      pins.set(s.item.id, m);
+      if (s.day) {
+        if (!byDay.has(s.day)) byDay.set(s.day, []);
+        byDay.get(s.day).push(s);
+      }
+    }
+    for (const dayStops of byDay.values()) {
+      if (dayStops.length < 2) continue;
+      L.polyline(dayStops.map((s) => [s.lat, s.lng]), {
+        color: dayStops[0].color, weight: 3, opacity: 0.6, dashArray: '6 8', interactive: false,
+      }).addTo(layer);
+    }
+  }
 
   // The first view picks a zoom to show these points; after that only a pan, if asked.
   function frame(points, pan) {
@@ -240,44 +325,35 @@ export async function makeTripMap(box, { onMovePin, filesOf = () => null, onOpen
       layer.clearLayers();
       pins.clear();
       dayPins = [];
-      const byDay = new Map();
-      for (const s of stops) {
-        const m = L.marker([s.lat, s.lng], { icon: icon(s), title: s.item.title, keyboard: true });
-        m.bindPopup(() => popup(s), { maxWidth: 260 });
-        if (onSelect) m.on('click', () => onSelect(s.item.id));
-        m.addTo(layer);
-        pins.set(s.item.id, m);
-        if (s.day) {
-          if (!byDay.has(s.day)) byDay.set(s.day, []);
-          byDay.get(s.day).push(s);
-        }
-      }
-      for (const dayStops of byDay.values()) {
-        if (dayStops.length < 2) continue;
-        L.polyline(dayStops.map((s) => [s.lat, s.lng]), {
-          color: dayStops[0].color, weight: 3, opacity: 0.6, dashArray: '6 8', interactive: false,
-        }).addTo(layer);
-      }
+      dayOrder = [];
+      dayFocus = null;
+      arrows.clearLayers();
+      addStops(stops);
       mark();
       frame(stops, pan);
     },
-    // Nothing chosen: one pin for each day, at one of its places, in trip order. Tapping
-    // one calls onDay(key), which shows that day's places.
-    showDays(list, { pan = false } = {}) {
+    // The days, one pin each, at one of its places, in trip order, joined by dashed arcs.
+    // Tapping one calls onDay(key). focus: a chosen day: its places (stops) in place of its
+    // pin, and the other days still shown, faded.
+    showDays(list, { pan = false, focus = null, stops = [] } = {}) {
       layer.clearLayers();
       pins.clear();
       dayPins = [];
-      if (list.length > 1) {
-        L.polyline(list.map((d) => [d.lat, d.lng]), { color: '#64748b', weight: 2, opacity: 0.5, dashArray: '4 8', interactive: false }).addTo(layer);
-      }
+      dayOrder = list;
+      dayFocus = focus;
+      if (stops.length) addStops(stops);
       for (const d of list) {
-        const m = L.marker([d.lat, d.lng], { icon: dayIcon(d), title: d.title, keyboard: true, riseOnHover: true });
+        if (d.key === focus) continue;
+        const dim = !!focus;
+        const m = L.marker([d.lat, d.lng], { icon: dayIcon(d, 0, dim), title: d.title, keyboard: true, riseOnHover: true, zIndexOffset: dim ? -500 : 0 });
         if (onDay) m.on('click', () => onDay(d.key));
         m.addTo(layer);
-        dayPins.push({ d, m, dx: 0 });
+        dayPins.push({ d, m, dx: 0, dim });
       }
-      frame(list, pan);
+      mark();
+      frame(focus && stops.length ? stops : list, pan);
       layoutDays();
+      if (!dayPins.length) drawArrows();
     },
     // Marks one item's pin (the place that's open, or the one tapped), or none.
     select(id) {
