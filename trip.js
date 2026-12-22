@@ -260,8 +260,13 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
     const showPeople = !offline && tab === 'people';
     if (showPeople) peopleCtl = peopleTab({ supabase, trip });
     const openItem = (i) => itemView(days, i);
+    // A place open on a wide screen: its details in a panel between the list and the map
+    // (like a maps app), and the map stays, on that place's day with the place marked.
     const pane = paneItem ? itemPage(seq, days, items, paneItem, { pane: true }) : null;
-    if (!pane) mapSection = hasPlaces && !showFiles && !showTodos && !showPeople ? mapPanel(seq, days, stops, missing) : null;
+    const paneStop = paneItem ? stopOf.get(paneItem.id) : null;
+    if (paneStop) dayFilter = paneStop.day || 'ideas';
+    mapSection = hasPlaces && !showFiles && !showTodos && !showPeople
+      ? mapPanel(seq, days, stops, missing, { markId: paneStop ? paneItem.id : null }) : null;
     // A planner's chat box at the bottom: ask about the trip, and + to add photos,
     // camera shots or files (under "Not placed yet"; an item's own sheet adds straight to it).
     const bar = canPlan ? askBar({
@@ -290,8 +295,9 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
       })] : [
         // The plan: on a phone one column (not placed yet, map, days); on a wide screen
         // the days on the left and the map on the right, staying in view (styles.css).
-        el('div', { class: 'tsplit' + (pane || mapSection ? '' : ' no-map') + (pane ? ' with-pane' : '') },
-          pane || mapSection ? el('div', { class: 'tside' }, pane || mapSection) : null,
+        el('div', { class: 'tsplit' + (mapSection ? '' : ' no-map') + (pane ? ' with-pane' : '') },
+          mapSection ? el('div', { class: 'tside' }, mapSection) : null,
+          pane ? el('div', { class: 'tpanecol' }, pane) : null,
           el('div', { class: 'tlist' },
             loosePanel,
             days.length || ideasPanel ? null
@@ -388,7 +394,8 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
   }
 
   // The map of the whole plan, with a chip per day to show one day at a time.
-  function mapPanel(seq, days, stops, missing) {
+  // markId: the place open beside the list; the map marks it and pans to it (never zooming).
+  function mapPanel(seq, days, stops, missing, { markId = null } = {}) {
     if (!stops.length && !missing.length) return null; // no item has a place yet
     const box = el('div', { class: 'tmap-box', role: 'region', 'aria-label': 'Map of the trip plan' });
     const status = el('p', { class: 'tmap-status', role: 'status' });
@@ -463,6 +470,7 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
         if (seq !== drawSeq) { ctl.remove(); return; }
         mapCtl = ctl;
         showStops();
+        if (markId) ctl.focus(markId, { popup: false });
       })
       .catch(() => {
         box.replaceChildren(el('p', { class: 'tmap-off' }, 'The map couldn\u2019t load. It needs an internet connection.'));
@@ -724,7 +732,8 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
     // Where: a small map with its pin, and ways to get there.
     let where = null;
     if (stop || i.place) {
-      const box = stop ? el('div', { class: 'tmap-box tpage-map', role: 'region', 'aria-label': `Map of \u201c${i.title}\u201d` }) : null;
+      // Beside the list the trip's own map shows the place, so the panel has no small map.
+      const box = stop && !pane ? el('div', { class: 'tmap-box tpage-map', role: 'region', 'aria-label': `Map of \u201c${i.title}\u201d` }) : null;
       where = el('section', { class: 'panel tpage-where' },
         el('h3', {}, '\uD83D\uDCCD Where'),
         i.place ? el('p', { class: 'tpage-place' }, i.place) : null,
