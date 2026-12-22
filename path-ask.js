@@ -16,7 +16,7 @@ import { attachInputs } from './trip-files.js';
 const chats = new Map();   // path id -> { turns: [{ role, text, topic_ids }], open, left, mode }
 const HISTORY = 6;         // earlier turns sent along, for follow-up questions
 const TUTOR_HISTORY = 24;  // a practice conversation needs more of itself
-const TUTOR_START = 'בוא נתרגל למבחן. תשאל אותי שאלות על החומר, אחת בכל פעם, ותגיד לי מה טוב ומה חסר בתשובות שלי.';
+const TUTOR_START = 'בוא נלמד ביחד למבחן. תראה לי קודם את התמונה הגדולה, ואז תסביר לי נושא אחר נושא בשפה פשוטה ותשאל אותי שאלה אחת בכל פעם.';
 
 export const ADD_WORDS = {
   title: 'להוסיף חומר', cancel: 'ביטול', photos: 'תמונות', camera: 'מצלמה', files: 'קבצים (PDF או תמונות)', dir: 'rtl',

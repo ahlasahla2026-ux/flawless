@@ -119,8 +119,18 @@ test('tutor mode: written questions with model answers, only in tutor mode, capp
   const tm = JSON.parse(buildContext(many, '2026-12-21', true));
   assert.ok(JSON.stringify(tm.written_questions).length <= MAX_WRITTEN + 10);
   assert.ok(tm.written_questions.length > 0 && tm.written_questions.length < 200);
-  assert.match(TUTOR_PROMPT, /ONE question at a time/);
+  assert.match(TUTOR_PROMPT, /ONE question/);
   const long = Array.from({ length: 40 }, (_, k) => ({ role: k % 2 ? 'assistant' : 'user', text: `t${k}` }));
   assert.equal(cleanHistory(long).length, 6);
   assert.equal(cleanHistory(long, MAX_TUTOR_HISTORY).length, MAX_TUTOR_HISTORY);
+});
+
+test('tutor mode: teach first, one story, the hour for late-night advice', async () => {
+  const { TUTOR_PROMPT, hourIn } = await import('../supabase/functions/path-ask/ask.ts');
+  assert.match(TUTOR_PROMPT, /Teach first, then ask/);
+  assert.match(TUTOR_PROMPT, /one story/);
+  assert.match(TUTOR_PROMPT, /local_hour is 22 or later/);
+  assert.equal(hourIn('Asia/Jerusalem', new Date('2026-12-22T21:30:00Z')), 23);
+  assert.equal(JSON.parse(buildContext(ctx, '2026-12-22', true, 23)).local_hour, 23);
+  assert.equal(JSON.parse(buildContext(ctx, '2026-12-22', false, 23)).local_hour, undefined);
 });
