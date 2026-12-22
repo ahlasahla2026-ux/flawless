@@ -62,6 +62,7 @@ const SHELL = [
   '/phone.js',
   '/timer.js',
   '/school.js',
+  '/errors.js',
   '/today.js',
   '/reminders.js',
   '/snapshot-card.js',

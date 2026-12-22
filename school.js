@@ -548,11 +548,19 @@ export function drawParentTab(supabase, kids, paths = [], onRefresh = null) {
   const refreshBar = () => (onRefresh
     ? el('div', { class: 'p-refresh' },
       el('span', { class: 'muted small' }, `Updated ${fmtTime(loadedAt)}`),
+      errorsLink,
       el('button', {
         type: 'button', class: 'secondary small',
         onclick: (e) => { e.currentTarget.disabled = true; e.currentTarget.textContent = 'Refreshing\u2026'; onRefresh(); },
       }, '\u21BB Refresh'))
     : '');
+  // The people who watch errors (0053) get a way to the Errors screen here too.
+  const errorsLink = el('span', {});
+  supabase.rpc('i_watch_errors').then(({ data }) => {
+    if (data === true) {
+      errorsLink.replaceChildren(el('a', { href: '/?go=errors', class: 'small' }, '\u26A0\uFE0F Errors'));
+    }
+  }, () => {});
   const followed = new Set(kids.flatMap((k) => k.paths));
   const waiting = paths.filter((a) => !followed.has(a.id));
   // The written answers out of tries are extra: if they can't load (before 0048), the cards still show.

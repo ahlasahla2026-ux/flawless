@@ -45,7 +45,11 @@ export function el(tag, props = {}, ...children) {
 }
 
 let toastTimer;
+let toastHook = null;
+// errors.js keeps every error message shown here (0053).
+export function setToastHook(fn) { toastHook = typeof fn === 'function' ? fn : null; }
 export function toast(text, isError = false) {
+  if (isError && toastHook) { try { toastHook(String(text)); } catch { /* never in the way */ } }
   const t = $('toast');
   t.textContent = text;
   t.classList.toggle('error', isError);
