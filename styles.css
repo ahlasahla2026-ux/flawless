@@ -1028,3 +1028,13 @@ textarea.ask-input { resize: none; line-height: 1.4; border-radius: 22px; paddin
 .p-archive .pa-grade input { width: 6em; flex: none; }
 .p-archive .pa-grade button { width: auto; flex: none; }
 .p-archive .pa-result { margin-top: 4px; color: var(--accent); }
+
+/* Errors and warnings (0053) */
+.errors-page .row { display: flex; align-items: center; gap: 10px; }
+.errors-page .row h2 { margin: 0; }
+.errors-page .row button { width: auto; flex: none; }
+.err-row .body { min-width: 0; flex: 1; }
+.err-row.error { border-inline-start: 3px solid var(--bad); }
+.err-row.warning { border-inline-start: 3px solid var(--accent); }
+.err-row .sub { overflow-wrap: anywhere; }
+.err-detail { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; max-height: 240px; overflow: auto; }

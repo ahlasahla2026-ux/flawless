@@ -709,6 +709,17 @@ from the next day on. Practice, minutes, written answers and chat count only up 
 ([`0052_test_archive.sql`](supabase/migrations/0052_test_archive.sql), `parent_test_archive(student)` and
 `test_archive_grade(row, grade)` for a parent on the path or the admin).
 
+**Errors and warnings, sent on their own.** Whatever goes wrong on anyone's screen is kept and sent to the
+people who watch errors, with nothing for the person to tap (`errors.js`): an error message the page shows, a call
+to the database or an edge function that fails or never arrives while online, a script error, `console.error` and
+`console.warn`, and a screen that stays on "Loading…", "Checking…" or the like for a minute. Addresses lose their
+query strings and nothing typed in a form is sent. The same message from the same person within 10 minutes adds to
+one row's count. The admins and the people in `error_watchers` (the admin adds them) get a phone notification,
+"❌ שגיאה אצל …" or "⚠️ אזהרה אצל …", once per row in 10 minutes and at most 30 a day from one person; it opens the
+Errors screen (`/?go=errors`, also linked from the Parent tab for them)
+([`0053_app_errors.sql`](supabase/migrations/0053_app_errors.sql), edge function `notify-error`). Errors before
+sign-in, and failures inside an edge function that still answer the page normally, aren't caught.
+
 ## Who can do what (enforced in the database)
 
 | | Signed out | Signed in, not approved | Approved member | Admin |

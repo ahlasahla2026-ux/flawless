@@ -4,7 +4,8 @@
 // Who sees what is decided in the database by row level security
 // (supabase/migrations). The page only picks which screen to draw.
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/+esm';
-import { $, el, tapRow, activityDates } from './ui.js';
+import { $, el, tapRow, activityDates, setToastHook } from './ui.js';
+import { startErrorReports, openErrors } from './errors.js';
 import { renderJoin, renderPending, renderMemberHome } from './member.js';
 import { renderAdmin } from './admin.js';
 import { startWatching, stopWatching } from './phone.js';
@@ -97,6 +98,8 @@ if (!config && (!navigator.onLine || loaded === 'unreachable')) {
 } else {
   const supabase = createClient(config.supabaseUrl, config.supabaseAnonKey, {
     auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+    // Look fetch up on each call, so errors.js can see the calls that fail.
+    global: { fetch: (...args) => window.fetch(...args) },
   });
 
   // Where Google and the email link send people back to: this same site.
@@ -145,6 +148,8 @@ if (!config && (!navigator.onLine || loaded === 'unreachable')) {
     }
     // A photo asked for on another device (a written question) can be taken here (phone.js).
     if (me.is_admin || me.status === 'approved') startWatching(supabase);
+    // Errors and warnings are kept and sent to the people who watch them (errors.js, 0053).
+    if (me.is_admin || me.status === 'approved') startErrorReports(supabase, { setToastHook, supabaseUrl: config.supabaseUrl, version: config.version });
     // A reminder's notification opens /?go=today: the admin's "My day" tab (a member's home
     // starts with "היום שלי" anyway). The parents' morning snapshot opens /?go=parent: the
     // Parent tab (the admin's School tab).
@@ -163,6 +168,8 @@ if (!config && (!navigator.onLine || loaded === 'unreachable')) {
         });
       }, 300);
     }
+    // An error notification opens /?go=errors: the Errors screen, for the people who watch errors.
+    if (go === 'errors' && (me.is_admin || me.status === 'approved')) return openErrors(view, supabase, showApp);
     if (me.is_admin) return renderAdmin(view, supabase, me, isCurrent, go === 'today' ? 'today' : go === 'parent' ? 'school' : null);
     if (me.status === 'approved') return renderMemberHome(view, supabase, isCurrent, go === 'parent' ? 'parent' : 'home');
     if (me.status === 'pending') return renderPending(view, supabase, me, showApp);
