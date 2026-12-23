@@ -127,17 +127,33 @@ export function testScreens(ctx) {
             : el('button', { type: 'button', onclick: () => goStep(test, step) }, 'להתחיל'),
           writtenButton(step)));
     }
+    // The day's task step by step (0054): every round, the written question and the short test, so it's
+    // clear that one round isn't the whole day.
+    const rounds = Math.max(1, Math.round(step.need / 10));
+    const roundsDone = Math.min(rounds, Math.floor(Math.min(step.answers, step.need) / 10));
+    const stepLine = (done, text, action) => el('li', { class: done ? 'ok' : '' },
+      el('span', { class: 'tick', 'aria-hidden': 'true' }, done ? '\u2713' : '\u25CB'),
+      el('span', {}, text), action || null);
     return el('div', { class: 'today' },
       el('b', {}, title),
       step.focus ? el('div', { class: 'small' }, `\uD83D\uDCD6 היום לומדים: ${step.focus}`) : null,
-      el('div', { class: 'muted small' },
-        `${test.daily_lesson?.name || ''} \u00B7 ${Math.min(step.answers, step.need)}/${step.need} תשובות`,
-        step.written_needed ? ` \u00B7 ${writtenText(step)}` : ''),
-      el('div', { class: 'row' },
-        step.rounds_ok
-          ? el('span', { class: 'okchip' }, '\u2713 סבב')
-          : el('button', { type: 'button', onclick: () => goRound(test) }, `${PLAN_ICON.daily} סבב`),
-        writtenButton(step)));
+      el('p', { class: 'muted small' }, 'משימת היום גמורה כשכל השלבים מסומנים \u2713.'),
+      el('ol', { class: 'daysteps' },
+        stepLine(step.rounds_ok,
+          `${PLAN_ICON.daily} ${rounds === 1 ? 'סבב אחד' : `${rounds} סבבים`} (${step.need} תשובות): עשיתם ${roundsDone} מתוך ${rounds}`
+            + (step.rounds_ok ? '' : ` \u00B7 ${Math.min(step.answers, step.need)}/${step.need} תשובות`),
+          step.rounds_ok ? null
+            : el('button', { type: 'button', class: 'small', onclick: () => goRound(test) },
+              rounds > 1 ? `סבב ${roundsDone + 1} מתוך ${rounds}` : 'לסבב')),
+        step.written_needed
+          ? stepLine(step.written?.state === 'checked', '\u270D\uFE0F שאלה כתובה',
+            el('span', { class: 'row' }, writtenButton(step)))
+          : null,
+        step.quiz
+          ? stepLine(step.quiz_done, `${PLAN_ICON.practice} מבחן קצר על החומר של היום (${step.quiz} שאלות)`,
+            step.quiz_done ? null
+              : el('button', { type: 'button', class: 'small', onclick: () => start('day') }, 'למבחן הקצר'))
+          : null));
   }
 
   // A checked answer below full marks can be improved and sent again (up to 10 checks in all, 0049; the written
@@ -182,7 +198,9 @@ export function testScreens(ctx) {
     const row = (r) => {
       const sub = r.kind === 'daily'
         ? [r.focus || 'תרגול למבחן', r.state !== 'coming' ? `${Math.min(r.answers, r.need)}/${r.need}` : '',
-          r.written_needed && r.state !== 'coming' ? writtenText(r) : ''].filter(Boolean).join(' \u00B7 ')
+          r.written_needed && r.state !== 'coming' ? writtenText(r) : '',
+          r.quiz && r.state !== 'coming' ? (r.quiz_done ? '\uD83D\uDCDD מבחן קצר \u2713' : '\uD83D\uDCDD מבחן קצר: עוד לא') : '']
+          .filter(Boolean).join(' \u00B7 ')
         : r.written_needed && r.state !== 'coming' ? writtenText(r) : '';
       return el('li', { class: 'prow ' + r.state },
         el('span', { class: 'pmark', 'aria-hidden': 'true' }, MARK[r.state]),

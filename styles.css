@@ -1038,3 +1038,14 @@ textarea.ask-input { resize: none; line-height: 1.4; border-radius: 22px; paddin
 .err-row.warning { border-inline-start: 3px solid var(--accent); }
 .err-row .sub { overflow-wrap: anywhere; }
 .err-detail { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; max-height: 240px; overflow: auto; }
+
+/* The day's task, step by step (0054) */
+.learn .daysteps { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.learn .daysteps li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.learn .daysteps li > span:nth-child(2) { flex: 1; min-width: 12em; }
+.learn .daysteps li.ok > span:nth-child(2) { color: var(--muted); }
+.learn .daysteps .tick { width: 1.2em; text-align: center; font-weight: 700; }
+.learn .daysteps li.ok .tick { color: var(--ok); }
+.learn .daysteps button { width: auto; }
+.learn .daysteps .row { display: inline-flex; gap: 6px; margin: 0; }
+.learn .daysteps .row button { width: auto; }

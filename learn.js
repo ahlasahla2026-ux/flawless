@@ -299,6 +299,19 @@ export function openPath(view, supabase, pathId, onBack, start = null) {
 
   function drawRoundResult(skill, round, state) {
     const result = round.result || { right: 0, total: round.total, missed: [] };
+    // Where the day's task stands (0054), so one round isn't taken for the whole day.
+    const dayLine = el('p', { class: 'msg center', role: 'status' });
+    const seq = drawSeq;
+    call('learn_test_card').then(({ data }) => {
+      const step = data?.plan?.find((r) => r.day === data.today);
+      if (seq !== drawSeq || !step || step.kind !== 'daily' || step.done) return;
+      const rounds = Math.max(1, Math.round(step.need / 10));
+      const done = Math.min(rounds, Math.floor(Math.min(step.answers, step.need) / 10));
+      const left = [done < rounds ? `עוד ${rounds - done === 1 ? 'סבב אחד' : `${rounds - done} סבבים`}` : null,
+        step.written_needed && step.written?.state !== 'checked' ? 'השאלה הכתובה' : null,
+        step.quiz && !step.quiz_done ? 'המבחן הקצר' : null].filter(Boolean);
+      if (left.length) dayLine.textContent = `משימת היום: עשיתם ${done} מתוך ${rounds} סבבים. נשאר: ${left.join(', ')}.`;
+    }, () => {});
     show(
       ...skillHeader(skill, state, 0).slice(0, 1),
       el('section', { class: 'panel center' },
@@ -316,7 +329,8 @@ export function openPath(view, supabase, pathId, onBack, start = null) {
         : null,
       el('div', { class: 'actions col' },
         el('button', { type: 'button', onclick: () => drawSkill(skill.id, 'learn_new_round') }, 'סבב חדש'),
-        el('button', { type: 'button', class: 'secondary', onclick: drawMap }, 'חזרה למפה')));
+        el('button', { type: 'button', class: 'secondary', onclick: drawMap }, 'חזרה למפה'),
+        dayLine));
   }
 
   // ---- The review list (חזרה) -----------------------------------------------------
