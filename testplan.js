@@ -6,7 +6,7 @@
 // As in learn.js, the page never gets a right answer: a test's result names the mistakes and their tips.
 import { el, run, toast, openSheet } from './ui.js';
 import { fmt } from './math.js';
-import { rich, drawing, shuffled, fill, shrink, deviceId, sendForCheck } from './learn-ui.js';
+import { rich, drawing, shuffled, fill, shrink, deviceId, sendForCheck, flagButton } from './learn-ui.js';
 
 const PLAN_ICON = { practice: '\uD83D\uDCDD', simulation: '\u23F1', daily: '\uD83C\uDFAF' };
 const MARK = { done: '\u2713', today: '\uD83D\uDC49', missed: '\u2014', coming: '\u25CB' };
@@ -351,7 +351,14 @@ export function testScreens(ctx) {
       const panel = el('section', { class: 'panel question' },
         el('div', { class: 'qhead' },
           el('b', {}, attempt.title),
-          attempt.due_at ? clock : null),
+          attempt.due_at ? clock : null,
+          attempt.questions.length > 1 ? flagButton(call, supabase, q.key, { attempt: attempt.id, onDone: () => {
+            if (seq !== ctx.current()) return;
+            attempt.questions = attempt.questions.filter((x) => x.key !== q.key);
+            delete answers[q.key];
+            index = Math.min(index, attempt.questions.length - 1);
+            draw();
+          } }) : null),
         el('div', { class: 'qnav', role: 'tablist' }, attempt.questions.map((x, i) => el('button', {
           type: 'button', class: 'qpill' + (i === index ? ' at' : '') + (answers[x.key] !== undefined ? ' answered' : ''),
           'aria-label': `שאלה ${i + 1}`, onclick: () => { index = i; draw(); },
