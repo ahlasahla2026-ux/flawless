@@ -18,7 +18,7 @@
 // question on a desktop screen, full screen on a phone.
 import { el, run, toast } from './ui.js';
 import { fmt } from './math.js';
-import { rich, drawing, shuffled, fill } from './learn-ui.js';
+import { rich, drawing, shuffled, fill, flagButton } from './learn-ui.js';
 import { testScreens } from './testplan.js';
 import { startTiming } from './timer.js';
 import { loadBoard, isMath, attachBoard } from './board.js';
@@ -289,7 +289,8 @@ export function openPath(view, supabase, pathId, onBack, start = null) {
     const panel = el('section', { class: 'panel question' },
       el('div', { class: 'qhead' },
         el('span', { class: 'muted small' }, `שאלה ${round.answered + 1} מתוך ${round.total}`),
-        roundDots(round)),
+        roundDots(round),
+        flagButton(call, supabase, question.key, { onDone: () => { if (seq === drawSeq) drawSkill(skill.id); } })),
       el('div', { class: 'qbody' }, rich('div', 'qtext', question.question), drawing(question)),
       el('div', { class: 'choices' }, buttons),
       feedback);
@@ -376,7 +377,13 @@ export function openPath(view, supabase, pathId, onBack, start = null) {
       });
       const panel = el('section', { class: 'panel question' },
         el('div', { class: 'qhead' },
-          el('span', { class: 'muted small' }, `חזרה על טעויות \u00B7 ${count} שאלות ברשימה`)),
+          el('span', { class: 'muted small' }, `חזרה על טעויות \u00B7 ${count} שאלות ברשימה`),
+          flagButton(call, supabase, card.key, { onDone: () => {
+            if (seq !== drawSeq) return;
+            for (let i = queue.length - 1; i >= 0; i -= 1) if (queue[i].card.key === card.key) queue.splice(i, 1);
+            count = Math.max(0, count - 1);
+            drawCard();
+          } })),
         el('div', { class: 'muted small' }, `${lesson.name} \u00B7 ${skill.name}`),
         el('div', { class: 'qbody' }, rich('div', 'qtext', card.question), drawing(card)),
         el('div', { class: 'choices' }, buttons),

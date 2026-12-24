@@ -1017,8 +1017,12 @@ textarea.ask-input { resize: none; line-height: 1.4; border-radius: 22px; paddin
 .p-stuck { border-inline-start: 4px solid var(--bad); margin-bottom: 12px; }
 .p-stuck h3 { margin-top: 0; }
 .p-stuck .item .body { min-width: 0; flex: 1; }
-.p-stuck .item .sub bdi { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.p-stuck .item > button { width: auto; flex: none; }
+.p-flags { border-inline-start: 4px solid var(--warn, #d97706); margin-bottom: 12px; }
+.p-flags h3 { margin-top: 0; }
+.p-flags .item .body { min-width: 0; flex: 1; }
+.learn .qhead .flag { margin-inline-start: auto; padding: 2px 8px; font-size: 0.8rem; }
+.p-stuck .item .sub bdi, .p-flags .item .sub bdi { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.p-stuck .item > button, .p-flags .item > button { width: auto; flex: none; }
 
 /* Parent tab: past tests (0052) */
 .p-archive { margin-top: 12px; }

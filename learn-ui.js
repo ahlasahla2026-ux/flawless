@@ -1,5 +1,5 @@
 // Small helpers shared by the practice screens (learn.js) and the test plan (testplan.js).
-import { el } from './ui.js';
+import { el, toast } from './ui.js';
 import { fmt } from './math.js';
 import { figures } from './figures.js';
 
@@ -68,4 +68,25 @@ export async function sendForCheck(supabase, workId, photo, text = '') {
   let message = 'לא הצלחנו לבדוק את הפתרון הפעם. אפשר להגיש שוב.';
   try { message = (await error.context.json()).message || message; } catch { /* keep the general message */ }
   return { error: message };
+}
+
+// "Not on the test" (0057): a student marks a question on material the coming test doesn't cover. It
+// leaves the path until the test (replaced in practice, off the review list, out of an open test and its
+// grade), it isn't a mistake, and the parents are told and can put it back from the Parent tab.
+// call is the screen's rpc caller (it adds p_path); onDone runs once the question is marked.
+export function flagButton(call, supabase, key, { attempt = null, onDone = null } = {}) {
+  const b = el('button', { type: 'button', class: 'flag secondary small', title: 'השאלה על חומר שלא נכלל במבחן' },
+    '\uD83D\uDEA9 לא במבחן');
+  b.addEventListener('click', async () => {
+    if (!window.confirm('לסמן שהשאלה על חומר שלא נכלל במבחן? היא לא תופיע שוב עד אחרי המבחן, וההורים יקבלו הודעה ויוכלו להחזיר אותה.')) return;
+    b.disabled = true;
+    const args = { p_key: key };
+    if (attempt) args.p_attempt = attempt;
+    const { data, error } = await call('learn_flag_off_test', args);
+    if (error) { b.disabled = false; toast(error.message, true); return; }
+    supabase.functions.invoke('flag-alert', { body: { id: data.id } }).catch(() => {});
+    toast('סימנת. השאלה לא תופיע שוב עד אחרי המבחן, וההורים קיבלו הודעה.');
+    if (onDone) onDone(data);
+  });
+  return b;
 }

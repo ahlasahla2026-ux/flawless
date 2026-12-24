@@ -450,6 +450,37 @@ export function stuckPanel(supabase, member, rows) {
     })));
 }
 
+// Questions the student marked as not on the test (0057), the last 14 days. A marked question is out of
+// practice and tests until the test day; a parent can put it back with one tap.
+const FLAG_PLACE = { practice: 'in practice', review: 'in the review list', test: 'in a test' };
+export function flagsPanel(supabase, member, rows) {
+  const open = (rows || []).filter((f) => !f.put_back_at);
+  if (!open.length) return null;
+  const name = firstName(member);
+  return el('section', { class: 'panel p-flags' },
+    el('h3', {}, `\uD83D\uDEA9 ${name} marked ${open.length === 1 ? 'a question' : `${open.length} questions`} as not on the test`),
+    el('p', { class: 'muted small' },
+      `A marked question is left out of ${name}\u2019s practice and tests until the test day. Put it back if it is on the test.`),
+    el('ul', { class: 'list' }, open.map((f) => {
+      const note = el('div', { class: 'small', role: 'status' });
+      const back = el('button', { type: 'button', class: 'small', onclick: async () => {
+        back.disabled = true;
+        back.textContent = 'Putting back\u2026';
+        const { error } = await supabase.rpc('learn_flag_put_back', { p_id: f.id });
+        if (error) { back.disabled = false; back.textContent = 'Put it back'; note.textContent = error.message; return; }
+        back.remove();
+        note.textContent = `Done: ${name} can get this question again.`;
+      } }, 'Put it back');
+      return el('li', { class: 'item' },
+        el('div', { class: 'body' },
+          el('div', { class: 'title' }, [f.path, f.skill].filter(Boolean).join(' \u00b7 ')),
+          el('div', { class: 'sub' }, el('bdi', { dir: 'rtl', lang: 'he' }, plainQuestion(f.question))),
+          el('div', { class: 'sub muted' }, `${fmtTime(f.created_at)} \u00b7 ${FLAG_PLACE[f.place] || ''}`),
+          note),
+        back);
+    })));
+}
+
 // Past tests (0052): a path whose test day has come leaves the cards and shows here, with the numbers
 // as they stood on the test day and a box for the grade the student really got.
 export const testOver = (s) => !!s.test && typeof s.test.days_left === 'number' && s.test.days_left <= 0;
@@ -519,7 +550,7 @@ export function archivePanel(supabase, rows) {
 
 // One student: their name, then a card for each of their activities, nearest test first. A path whose
 // test day has come moves to Past tests.
-function studentGroup(member, data, stuck = [], supabase = null, chat = [], archive = []) {
+function studentGroup(member, data, stuck = [], supabase = null, chat = [], archive = [], flags = []) {
   const chatOf = new Map((chat || []).map((c) => [c.path_id, c]));
   const name = firstName(member);
   const all = data?.subjects || [];
@@ -532,6 +563,7 @@ function studentGroup(member, data, stuck = [], supabase = null, chat = [], arch
       total ? el('div', { class: 'pc-ysum small' },
         `Yesterday, ${fmtDay(total.day)}: ${total.closed} closed \u00b7 ${total.open} open \u00b7 ${fmtMinutes(total.seconds) === 'none' ? '0 min' : fmtMinutes(total.seconds)}`) : null)),
     supabase ? stuckPanel(supabase, member, stuck) : null,
+    supabase ? flagsPanel(supabase, member, flags) : null,
     !data ? el('section', { class: 'panel' }, el('p', { class: 'muted' }, 'This couldn\u2019t be loaded.'))
       : !all.length ? el('section', { class: 'panel' }, el('p', { class: 'muted' }, `${name} isn\u2019t a student on your paths yet.`))
         : !subjects.length ? el('section', { class: 'panel' }, el('p', { class: 'muted' }, `${name} has no test coming up on your paths.`))
@@ -567,15 +599,15 @@ export function drawParentTab(supabase, kids, paths = [], onRefresh = null) {
   Promise.all(kids.map(async (k) => {
     // The chat stats (0050) and past tests (0052) are extra too.
     const extra = (name) => supabase.rpc(name, { p_user: k.member.user_id }).then((r) => r, () => ({ data: [] }));
-    const [res, stuck, chat, archive] = await Promise.all([
+    const [res, stuck, chat, archive, flags] = await Promise.all([
       supabase.rpc('school_dashboard', { p_user: k.member.user_id }),
-      extra('learn_written_stuck'), extra('path_chat_stats'), extra('parent_test_archive')]);
+      extra('learn_written_stuck'), extra('path_chat_stats'), extra('parent_test_archive'), extra('learn_flags')]);
     const list = (r) => (Array.isArray(r.data) ? r.data : []);
-    return { k, res, stuck: list(stuck), chat: list(chat), archive: list(archive) };
+    return { k, res, stuck: list(stuck), chat: list(chat), archive: list(archive), flags: list(flags) };
   }))
     .then((all) => {
-      body.replaceChildren(refreshBar(), ...all.map(({ k, res, stuck, chat, archive }) =>
-        studentGroup(k.member, res.data || null, stuck, supabase, chat, archive)),
+      body.replaceChildren(refreshBar(), ...all.map(({ k, res, stuck, chat, archive, flags }) =>
+        studentGroup(k.member, res.data || null, stuck, supabase, chat, archive, flags)),
         waiting.length ? waitingGroup(waiting) : '',
         el('p', { class: 'muted small center' },
           'Tap a card for its details. Closed questions are multiple choice (practice and tests); open questions '
