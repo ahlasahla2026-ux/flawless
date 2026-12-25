@@ -329,6 +329,9 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
       onOpenItem: openItem,
       // The chat added to the to-do list: show it on the next look, and let its chips open it.
       onTodosAdded: () => draw({ keepScroll: true }),
+      // A plan change the chat suggested and the planner approved: written as them.
+      onApplyChange: (c) => applyChange(c),
+      onPlanChanged: () => { lastSave = 0; draw({ keepScroll: true }); },
       onShowTodos: todosOk ? () => { tab = 'todo'; draw(); } : null,
       onUpload: async (picked) => {
         if (!filesOk) { toast('Files aren\u2019t switched on for trips yet', true); return; }
@@ -746,6 +749,31 @@ export function openTrip(view, supabase, trip, { onBack, isAdmin = false, offlin
         .update({ lat: round(lat), lng: round(lng), geo_label: 'Pinned on the map' }).eq('id', item.id), 'Pin saved');
       if (ok) draw({ keepScroll: true });
     });
+  }
+
+  // A change the trip chat suggested, approved by the planner. "" leaves a field as it is; notes "-"
+  // clears them. A new or changed place is looked up on the map, as in the item's own sheet.
+  async function applyChange(c) {
+    if (c.action === 'remove') {
+      return !!(await run(supabase.from('trip_plan').delete().eq('id', c.item_id), 'Removed from the plan'));
+    }
+    const row = {};
+    if (c.day) row.day = c.day;
+    if (c.at) row.at = c.at;
+    if (c.title) row.title = c.title;
+    if (c.place) row.place = c.place;
+    if (c.notes) row.notes = c.notes === '-' ? null : c.notes;
+    const back = hasPlaces ? 'id, place, lat' : 'id, place';
+    const saved = await run(c.action === 'update'
+      ? supabase.from('trip_plan').update(row).eq('id', c.item_id).select(back).single()
+      : supabase.from('trip_plan').insert({ ...row, activity_id: trip.id }).select(back).single(),
+    c.action === 'update' ? 'Changed' : 'Added to the plan');
+    if (!saved) return false;
+    if (hasPlaces && saved.place && saved.lat == null) {
+      const result = await locateItem(saved);
+      if (result === 'none') toast(`\u201c${saved.place}\u201d wasn\u2019t found on the map. Open it and use \u201cPin on the map\u201d.`, true);
+    }
+    return true;
   }
 
   // Look up one item's place and keep the spot with it. Returns 'found', 'none' or 'error'.

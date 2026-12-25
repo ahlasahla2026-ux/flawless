@@ -66,10 +66,10 @@ test('messages: the trip first (cached), the question last', () => {
 
 test('answer: only this trip\'s item ids', () => {
   const out = readAnswer({ answer: ' 15:00 ', item_ids: ['p1', 'other-trip', 'p1', 5] }, new Set(['p1', 'p2']));
-  assert.deepEqual(out, { answer: '15:00', item_ids: ['p1'], add_todos: [] });
+  assert.deepEqual(out, { answer: '15:00', item_ids: ['p1'], add_todos: [], changes: [] });
   assert.throws(() => readAnswer({ answer: '' }, new Set()));
   assert.throws(() => readAnswer(null, new Set()));
-  assert.deepEqual(ASK_SCHEMA.required, ['answer', 'item_ids', 'add_todos']);
+  assert.deepEqual(ASK_SCHEMA.required, ['answer', 'item_ids', 'add_todos', 'changes']);
 });
 
 test('answer: to-dos to add are cleaned and capped', () => {
@@ -82,6 +82,31 @@ test('answer: to-dos to add are cleaned and capped', () => {
   assert.equal(out.add_todos.length, 5);
   assert.deepEqual(out.add_todos[0], { title: 'Buy JR pass', due_on: '2027-03-20', plan_id: 'p1' });
   assert.deepEqual(out.add_todos[1], { title: 'Pack', due_on: '', plan_id: '' });
+});
+
+test('changes: only this trip\'s items, real dates and times, one per item, capped', () => {
+  const ids = new Set(['p1', 'p2', 'p3']);
+  const blank = { item_id: '', day: '', at: '', title: '', place: '', notes: '' };
+  const out = readAnswer({ answer: 'I suggest swapping it. Approve below.', item_ids: [], add_todos: [], changes: [
+    { ...blank, action: 'update', item_id: 'p1', title: ' Universal Studios Japan ', place: 'Universal Studios Japan, Osaka', notes: '-', at: '09:00' },
+    { ...blank, action: 'remove', item_id: 'p2', title: 'ignored' },
+    { ...blank, action: 'add', day: '2027-04-13', at: '25:00', title: 'Dinner in Dotonbori', notes: '-' },
+    { ...blank, action: 'update', item_id: 'other-trip', title: 'x' },
+    { ...blank, action: 'remove', item_id: 'p2' },
+    { ...blank, action: 'update', item_id: 'p3' },
+    { ...blank, action: 'add', title: '' },
+    { ...blank, action: 'delete-all', item_id: 'p3' },
+    { ...blank, action: 'update', item_id: 'p3', day: '2027-02-30' },
+    { ...blank, action: 'update', item_id: 'p3', day: '2027-13-40' },
+  ] }, ids);
+  assert.deepEqual(out.changes, [
+    { action: 'update', item_id: 'p1', day: '', at: '09:00', title: 'Universal Studios Japan', place: 'Universal Studios Japan, Osaka', notes: '-' },
+    { action: 'remove', item_id: 'p2', day: '', at: '', title: '', place: '', notes: '' },
+    { action: 'add', item_id: '', day: '2027-04-13', at: '', title: 'Dinner in Dotonbori', place: '', notes: '' },
+  ]);
+  const many = readAnswer({ answer: 'ok', item_ids: [], add_todos: [], changes: Array.from({ length: 12 }, (_, k) => ({ ...blank, action: 'add', title: `t${k}` })) }, ids);
+  assert.equal(many.changes.length, 8);
+  assert.ok(ASK_SCHEMA.properties.changes.items.properties.action.enum.includes('remove'));
 });
 
 test('context: the to-do list goes along', () => {

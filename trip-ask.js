@@ -77,7 +77,63 @@ export function askBar(ctx) {
       el('div', { class: 'ask-text' }, t.text),
       chips.length ? el('div', { class: 'ask-items' }, ...chips) : null,
       added.length ? el('div', { class: 'ask-items' },
-        el('span', { class: 'ask-added' }, 'Added to the to-do list:'), ...added) : null);
+        el('span', { class: 'ask-added' }, 'Added to the to-do list:'), ...added) : null,
+      t.changes?.length && ctx.onApplyChange ? changesBox(t) : null);
+  }
+
+  // The plan changes the chat suggests. Nothing changes until the planner taps Approve: then the
+  // page writes it, as them. Each can be approved or skipped on its own.
+  function changesBox(t) {
+    const rows = t.changes.map((c) => {
+      const what = describe(c);
+      const status = c.state === 'done' ? el('span', { class: 'ask-ch-state ok' }, '\u2713 Done')
+        : c.state === 'skipped' ? el('span', { class: 'ask-ch-state' }, 'Skipped')
+          : c.state === 'busy' ? el('span', { class: 'ask-ch-state' }, 'Saving\u2026')
+            : el('span', { class: 'ask-ch-btns' },
+              el('button', { type: 'button', class: 'small ask-ch-ok', onclick: () => apply(t, [c]) },
+                c.state === 'failed' ? 'Try again' : 'Approve'),
+              el('button', { type: 'button', class: 'secondary small ask-ch-skip', onclick: () => { c.state = 'skipped'; drawLog(); } }, 'Skip'));
+      return el('li', { class: `ask-ch ask-ch-${c.action}${c.state ? ` is-${c.state}` : ''}`, dir: 'ltr' },
+        el('span', { class: 'ask-ch-what' }, el('b', {}, what.verb), ' ', what.text), status);
+    });
+    const open = t.changes.filter((c) => !c.state || c.state === 'failed');
+    return el('div', { class: 'ask-changes' },
+      el('div', { class: 'ask-ch-head' }, t.changes.length === 1 ? 'Suggested change' : 'Suggested changes'),
+      el('ul', {}, ...rows),
+      open.length > 1 ? el('button', { type: 'button', class: 'small ask-ch-all', onclick: () => apply(t, open) },
+        `Approve all ${open.length}`) : null);
+  }
+
+  // One line per change, in plain words.
+  function describe(c) {
+    const item = titleOf(c.item_id);
+    const name = item ? `\u201c${item.title}\u201d` : 'an item';
+    const when = (day, at) => [day ? `${day.slice(8)}/${day.slice(5, 7)}` : '', at ? at.slice(0, 5) : ''].filter(Boolean).join(' ');
+    const itemWhen = item ? when(item.day, item.at) : '';
+    if (c.action === 'remove') return { verb: 'Remove', text: `${name}${itemWhen ? ` (${itemWhen})` : ''}` };
+    const parts = [];
+    if (c.title) parts.push(`\u201c${c.title}\u201d`);
+    if (c.place) parts.push(`\uD83D\uDCCD ${c.place}`);
+    const w = when(c.day, c.at);
+    if (w) parts.push(c.day ? `on ${w}` : `at ${w}`);
+    if (c.notes === '-') parts.push('notes cleared');
+    else if (c.notes) parts.push(`note: ${c.notes}`);
+    if (c.action === 'add') return { verb: 'Add', text: parts.join(', ') };
+    return { verb: 'Change', text: `${name}${itemWhen ? ` (${itemWhen})` : ''} \u2192 ${parts.join(', ')}` };
+  }
+
+  async function apply(t, list) {
+    list.forEach((c) => { c.state = 'busy'; });
+    drawLog();
+    let changed = 0;
+    for (const c of list) {
+      let ok = false;
+      try { ok = await ctx.onApplyChange(c); } catch { ok = false; }
+      c.state = ok ? 'done' : 'failed';
+      if (ok) changed += 1;
+      drawLog();
+    }
+    if (changed) ctx.onPlanChanged?.();
   }
 
   function drawLog() {
@@ -109,7 +165,10 @@ export function askBar(ctx) {
         trip_id: trip.id, question, history,
         tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
       });
-      Object.assign(waiting, { text: out.answer, item_ids: out.item_ids || [], added: out.added || [], wait: false });
+      Object.assign(waiting, {
+        text: out.answer, item_ids: out.item_ids || [], added: out.added || [], wait: false,
+        changes: (Array.isArray(out.changes) ? out.changes : []).map((c) => ({ ...c, state: '' })),
+      });
       if (typeof out.left === 'number') chat.left = out.left;
       if (out.added?.length) ctx.onTodosAdded?.();
     } catch (err) {
