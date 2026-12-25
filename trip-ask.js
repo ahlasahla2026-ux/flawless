@@ -50,11 +50,20 @@ export function askBar(ctx) {
       }, 'Clear')),
     log);
 
-  const input = el('input', {
-    type: 'text', class: 'ask-input', maxlength: '500', enterkeyhint: 'send', autocomplete: 'off',
-    placeholder: 'Ask about the trip\u2026', 'aria-label': 'Ask about the trip',
+  // A box that wraps long text and grows as you type, up to about five lines, like a
+  // messaging app. On a phone, Enter is a new line and the ↑ button sends; with a
+  // keyboard, Enter sends and Shift+Enter is a new line.
+  const touch = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+  const input = el('textarea', {
+    class: 'ask-input', maxlength: '500', enterkeyhint: touch ? 'enter' : 'send', autocomplete: 'off',
+    dir: 'auto', rows: 1, placeholder: 'Ask about the trip\u2026', 'aria-label': 'Ask about the trip',
     onfocus: () => { if (!chat.open && chat.turns.length) { chat.open = true; drawLog(); } },
+    oninput: () => fit(),
+    onkeydown: (e) => {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !touch) { e.preventDefault(); form.requestSubmit(); }
+    },
   });
+  const fit = () => { input.style.height = 'auto'; input.style.height = `${Math.min(input.scrollHeight, 132)}px`; };
   const send = el('button', { type: 'submit', class: 'ask-send', 'aria-label': 'Send' }, '\u2191');
   const add = el('button', { type: 'button', class: 'secondary ask-add', 'aria-label': 'Add photos, camera or files to the trip' }, '+');
   const picker = attachInputs(async (picked) => {
@@ -102,6 +111,7 @@ export function askBar(ctx) {
     chat.turns.push(waiting);
     chat.open = true;
     input.value = '';
+    fit();
     send.disabled = true;
     drawLog();
     try {
@@ -116,7 +126,7 @@ export function askBar(ctx) {
       Object.assign(waiting, { text: err.message, wait: false, error: true });
       if (err.code === 'limit') chat.left = 0;
       // Let them send the same question again.
-      if (!input.value) input.value = question;
+      if (!input.value) { input.value = question; fit(); }
     } finally {
       send.disabled = false;
       drawLog();
@@ -124,10 +134,8 @@ export function askBar(ctx) {
   }
 
   drawLog();
-  return el('div', { class: 'ask' },
-    panel,
-    el('form', { class: 'ask-bar', onsubmit: onSubmit }, add, input, send),
-    picker.inputs);
+  const form = el('form', { class: 'ask-bar', onsubmit: onSubmit }, add, input, send);
+  return el('div', { class: 'ask' }, panel, form, picker.inputs);
 }
 
 // For tests.

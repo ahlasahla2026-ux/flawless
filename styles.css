@@ -1053,3 +1053,7 @@ textarea.ask-input { resize: none; line-height: 1.4; border-radius: 22px; paddin
 .learn .daysteps button { width: auto; }
 .learn .daysteps .row { display: inline-flex; gap: 6px; margin: 0; }
 .learn .daysteps .row button { width: auto; }
+
+/* A chat box that grows (trip and learning-path chats): the + and ↑ stay at its bottom line. */
+.ask-bar:has(textarea.ask-input) { align-items: flex-end; }
+@media (min-width: 1024px) { .ask-bar:has(textarea.ask-input) { border-radius: 26px; } }
