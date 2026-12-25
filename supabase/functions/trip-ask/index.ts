@@ -1,7 +1,7 @@
 // flawless: "Ask about the trip" (server side).
 //
 // The trip screen calls this with the signed-in person's token and
-//   { trip_id, question, history: [{role, text}], tz }  ->  { answer, item_ids, added, left }
+//   { trip_id, question, history: [{role, text}], tz }  ->  { answer, item_ids, added, changes, left }
 // or { trip_id, action: "status" }                      ->  { on, left }
 //
 // Only a planner on the trip (or the admin) may ask: public.can_plan_trip, run as that
@@ -10,7 +10,9 @@
 // confirmations (emailed .txt files and PDFs; a PDF is read once and its text kept in
 // public.trip_file_text), and its to-do list. That goes to Claude with the question. Pictures are
 // named, not read. When the question asks to add something to the to-do list, the answer carries
-// the new tasks and they're added for this trip (trip_todo_add_from_chat, 0032): `added`.
+// the new tasks and they're added for this trip (trip_todo_add_from_chat, 0032): `added`. When it asks to
+// change the plan, the answer carries the suggested `changes`, and nothing is changed here: the page shows
+// each one, and the planner approves it there and the page writes it as them (trip_plan's own rules, 0029).
 //
 // Each trip has a daily number of questions (public.trip_ask_usage): a question that
 // failed doesn't count. The question and the answer aren't kept.
