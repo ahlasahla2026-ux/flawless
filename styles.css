@@ -1054,6 +1054,9 @@ textarea.ask-input { resize: none; line-height: 1.4; border-radius: 22px; paddin
 .learn .daysteps .row { display: inline-flex; gap: 6px; margin: 0; }
 .learn .daysteps .row button { width: auto; }
 
+/* A chat box that grows (trip and learning-path chats): the + and ↑ stay at its bottom line. */
+.ask-bar:has(textarea.ask-input) { align-items: flex-end; }
+@media (min-width: 1024px) { .ask-bar:has(textarea.ask-input) { border-radius: 26px; } }
 /* Plan changes the trip chat suggests: each waits for Approve or Skip. */
 .ask-changes { margin-top: 10px; padding: 8px 10px; border-radius: 12px; background: var(--accent-soft); }
 .ask-ch-head { font-weight: 600; font-size: .85rem; margin-bottom: 4px; }
