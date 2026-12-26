@@ -74,7 +74,7 @@ export const ASK_SCHEMA = {
   additionalProperties: false,
 };
 
-export const MAX_QUESTION = 500;        // characters in one question
+export const MAX_QUESTION = 1500;       // characters in one question (the box allows the same)
 export const MAX_HISTORY = 6;           // earlier questions and answers sent along (3 of each)
 export const MAX_FILE_TEXT = 12_000;    // characters of one file's text sent
 export const MAX_ALL_TEXT = 90_000;     // characters of all file texts sent together

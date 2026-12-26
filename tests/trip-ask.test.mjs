@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  buildContext, buildMessages, cleanHistory, readAnswer, todayIn, ASK_SCHEMA, MAX_ALL_TEXT, MAX_FILE_TEXT,
+  buildContext, buildMessages, cleanHistory, readAnswer, todayIn, ASK_SCHEMA, MAX_ALL_TEXT, MAX_FILE_TEXT, MAX_QUESTION, clip,
 } from '../supabase/functions/trip-ask/ask.ts';
 
 const ctx = {
@@ -107,6 +107,15 @@ test('changes: only this trip\'s items, real dates and times, one per item, capp
   const many = readAnswer({ answer: 'ok', item_ids: [], add_todos: [], changes: Array.from({ length: 12 }, (_, k) => ({ ...blank, action: 'add', title: `t${k}` })) }, ids);
   assert.equal(many.changes.length, 8);
   assert.ok(ASK_SCHEMA.properties.changes.items.properties.action.enum.includes('remove'));
+});
+
+test('a question can be 1500 characters, and earlier ones keep their length', () => {
+  assert.equal(MAX_QUESTION, 1500);
+  const long = 'א'.repeat(1400);
+  assert.equal(clip(long, MAX_QUESTION).length, 1400);
+  assert.equal(clip('a'.repeat(2000), MAX_QUESTION).length, 1500);
+  const h = cleanHistory([{ role: 'user', text: long }, { role: 'assistant', text: 'ok' }]);
+  assert.equal(h[0].text.length, 1400);
 });
 
 test('context: the to-do list goes along', () => {
