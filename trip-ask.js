@@ -55,7 +55,7 @@ export function askBar(ctx) {
   // keyboard, Enter sends and Shift+Enter is a new line.
   const touch = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
   const input = el('textarea', {
-    class: 'ask-input', maxlength: '500', enterkeyhint: touch ? 'enter' : 'send', autocomplete: 'off',
+    class: 'ask-input', maxlength: '1500', enterkeyhint: touch ? 'enter' : 'send', autocomplete: 'off',
     dir: 'auto', rows: 1, placeholder: 'Ask about the trip\u2026', 'aria-label': 'Ask about the trip',
     onfocus: () => { if (!chat.open && chat.turns.length) { chat.open = true; drawLog(); } },
     oninput: () => fit(),
