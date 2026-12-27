@@ -59,8 +59,9 @@ export function pathToday(a, test, map) {
         start: test.daily_lesson?.skill ? { go: 'skill', skill: test.daily_lesson.skill } : { go: 'plan' }, main: true });
     }
     if (m.test && !test.open) {
-      todo.push({ text: step.kind === 'simulation' ? '\u23F1 מבחן סימולציה' : '\uD83D\uDCDD מבחן תרגול',
-        start: { go: step.kind, test }, main: true });
+      const kind = step.next_kind || step.kind;   // a day with two tests (0058): the one not done yet
+      todo.push({ text: kind === 'simulation' ? '\u23F1 מבחן סימולציה' : '\uD83D\uDCDD מבחן תרגול',
+        start: { go: kind, test }, main: true });
     }
     if (m.written) todo.push({ text: '\u270D\uFE0F שאלה כתובה', start: { go: 'written', day: step.day }, main: !todo.length });
   }
@@ -69,12 +70,12 @@ export function pathToday(a, test, map) {
   const past = plan.filter((r) => r.day < today && !r.done);
   for (const r of past) {
     const m = missing(r);
-    const parts = [m.rounds && 'סבבים', m.test && (r.kind === 'simulation' ? 'סימולציה' : 'מבחן תרגול'), m.written && 'שאלה כתובה']
+    const parts = [m.rounds && 'סבבים', m.test && ((r.next_kind || r.kind) === 'simulation' ? 'סימולציה' : 'מבחן תרגול'), m.written && 'שאלה כתובה']
       .filter(Boolean).join(' + ');
     const start = m.written && !m.rounds && !m.test
       ? { go: 'written', day: r.day }
       : m.rounds ? (catchUpSkill(test, r) ? { go: 'skill', skill: catchUpSkill(test, r) } : { go: 'plan' })
-        : m.test ? { go: r.kind, test } : { go: 'plan' };
+        : m.test ? { go: r.next_kind || r.kind, test } : { go: 'plan' };
     gaps.push({ text: `\u23EA ${shortDate(r.day)}: ${parts || 'לא הושלם'}${r.focus ? ` (${r.focus})` : ''}`,
       button: { text: 'להשלים', start } });
   }
