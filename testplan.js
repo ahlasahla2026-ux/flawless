@@ -119,6 +119,24 @@ export function testScreens(ctx) {
       return el('div', { class: 'today done' }, el('p', {}, `\u2713 היום בתוכנית בוצע: ${step.title}`),
         step.written_needed && canImprove(step) ? el('div', { class: 'row' }, improveButton(step)) : null);
     }
+    const testName = (k) => (k === 'simulation' ? 'מבחן סימולציה' : 'מבחן תרגול');
+    if (step.kind !== 'daily' && (step.tests || []).length > 1) {
+      // Two tests on one day (0058), each with its own tick, in order.
+      const nextKind = step.next_kind || step.kind;
+      return el('div', { class: 'today' }, el('b', {}, title),
+        el('p', { class: 'muted small' }, 'משימת היום גמורה כשכל השלבים מסומנים \u2713.'),
+        el('ol', { class: 'daysteps' },
+          step.tests.map((x) => el('li', { class: x.done ? 'ok' : '' },
+            el('span', { class: 'tick', 'aria-hidden': 'true' }, x.done ? '\u2713' : '\u25CB'),
+            el('span', {}, `${PLAN_ICON[x.kind]} ${testName(x.kind)}`),
+            x.done || x.kind !== nextKind ? null
+              : el('button', { type: 'button', class: 'small', onclick: () => goStep(test, step) }, 'להתחיל'))),
+          step.written_needed
+            ? el('li', { class: step.written?.state === 'checked' ? 'ok' : '' },
+              el('span', { class: 'tick', 'aria-hidden': 'true' }, step.written?.state === 'checked' ? '\u2713' : '\u25CB'),
+              el('span', {}, '\u270D\uFE0F שאלה כתובה'), el('span', { class: 'row' }, writtenButton(step)))
+            : null));
+    }
     if (step.kind !== 'daily') {
       return el('div', { class: 'today' }, el('b', {}, title),
         el('div', { class: 'row' },
@@ -178,8 +196,9 @@ export function testScreens(ctx) {
     else drawMap();
   }
   function goStep(test, step) {
-    if (step.kind === 'practice') return choosePractice(test);
-    if (step.kind === 'simulation') return startSimulation(test);
+    const kind = step.next_kind || step.kind;   // a day with two tests (0058) starts the one not done yet
+    if (kind === 'practice') return choosePractice(test);
+    if (kind === 'simulation') return startSimulation(test);
     return goRound(test);
   }
 
