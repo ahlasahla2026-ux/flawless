@@ -75,14 +75,13 @@ After signing in:
   summary (prologue, then scenes); lines are paraphrases, not quotes from the class's translation. The plan:
   terms on Saturday 19.12 (one round), scene 2 on Sunday, scene 3 on Monday; the practice-test buttons are there
   any day.
-- **תנ״ך MASTER – מלכים ב׳** is a learning path for the Bible exam on 30.12.2026: 2 Kings 17–18 and 19:35–37. 6 lessons
-  (words and terms first, in two parts, then chapter 17, chapter 18, the end of chapter 19, and comparing Israel and
-  Judah), 16 topics that cover the
-  40 exam topics, 145 quick questions and 13 written questions with the same coach as History, checked by AI with a
-  Bible teacher's rubric. A topic's notes also open its verses, with vowels and a plain explanation of each
-  (`kings2-verses.js`). The text follows Hebrew Wikisource (Miqra according to the Masorah, CC BY-SA 4.0); Sargon's
-  inscription is a free, shortened paraphrase. The plan is one evening: 6 rounds,
-  starting with the words, a written question and a short test.
+- **תנ״ך MASTER – מלכים ב׳** is a learning path for the Bible exam on 30.12.2026: 2 Kings 17–18 and 19:35–37. 11 lessons,
+  25 topics, 227 quick questions and 23 written questions with the same coach as History, checked by AI with a Bible
+  teacher's rubric. Word meanings come first (4 lessons), then the class summary (3 lessons, 7 topics). The test and
+  tonight's plan (10 rounds, a written question and a short test) use only these. The other 4 lessons, which cover the
+  40 exam topics in more depth, are hidden until the test date (`skip_skills`). A topic's notes also open its verses,
+  with vowels and a plain explanation of each (`kings2-verses.js`). The text follows Hebrew Wikisource (Miqra according
+  to the Masorah, CC BY-SA 4.0); Sargon's inscription is a free, shortened paraphrase.
 - **Data science: academy prep** prepares a 9th grader for the Ministry of Education's "Academy in High School"
   track in data science (Sapir College's Introduction to Data Science, Statistics and Data Visualization). 4 lessons
   (descriptive statistics, graphs and conclusions, English for data, interview practice), 13 topics with study

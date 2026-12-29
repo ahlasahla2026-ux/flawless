@@ -27,13 +27,15 @@ OUT_JS = ROOT / "kings2-verses.js"
 BANK = "bible_kings2"
 TITLE = "תנ״ך: מלכים ב׳, פרקים י״ז–י״ט"
 SOURCE = {"subject": "bible", "book": "מלכים ב׳", "chapters": "י״ז–י״ח, י״ט ל״ה–ל״ז",
-          "note": "Written on 29.12.2026 for the exam on 30.12, by the user's list of 40 topics. The verses follow Hebrew "
+          "note": "Written on 29.12.2026 for the exam on 30.12, by the user's list of 40 topics, and lessons s17-s19 by the class summary. The verses follow Hebrew "
                   "Wikisource (Miqra according to the Masorah). Sargon's inscription is a free, shortened paraphrase."}
 PATH_NAME = "תנ״ך MASTER – מלכים ב׳"
 TEST = {"date": "2026-12-30", "questions": 25, "minutes": 40,
-        "plan": [{"day": "2026-12-29", "kind": "daily", "lessons": ["w17", "w18", "k17", "k18", "k19", "cmp"], "rounds": 6, "quiz": 20}]}
+        "plan": [{"day": "2026-12-29", "kind": "daily", "lessons": ["w17", "w18", "w17b", "w18b", "s17", "s18", "s19"], "rounds": 10, "quiz": 20}],
+        # the test and the plan follow the class summary and the word meanings; the other lessons wait until after it
+        "lessons": ["w17", "w18", "w17b", "w18b", "s17", "s18", "s19"], "skip_lessons": ["k17", "k18", "k19", "cmp"]}
 TOPICS = {f"17.{i}" for i in range(1, 15)} | {f"18.{i}" for i in range(1, 14)} | {f"19.{i}" for i in range(1, 7)} \
-    | {f"c.{i}" for i in range(1, 8)} | {"w"}
+    | {f"c.{i}" for i in range(1, 8)} | {"w", "s"}
 
 
 def lit(v):
@@ -128,7 +130,7 @@ def check(lessons, verses):
             assert s["id"] not in seen and set(s["topics"]) <= TOPICS, s["id"]
             seen.add(s["id"])
             ids = {m["id"] for m in s["mistakes"]}
-            assert len(s["questions"]) >= 7, s["id"]
+            assert 7 <= len(s["questions"]) <= 10, s["id"]  # practice serves the first 10 of a topic
             for q in s["questions"]:
                 assert set(q["topics"]) <= set(s["topics"]) and q["level"] in (1, 2, 3), q["q"]
                 assert len({c["text"] for c in q["choices"]}) == 4, q["q"]
@@ -200,9 +202,10 @@ begin
     insert into public.activities (type, name) values ('learning_path', {lit(PATH_NAME)}) returning id into v_id;
     insert into public.learning_path_details (activity_id, subject, bank) values (v_id, 'Bible', {lit(BANK)});
   end if;
-  insert into learn.tests (path_id, test_date, lessons, questions, minutes, plan)
-  values (v_id, {lit(TEST['date'])}, array[{', '.join(lit(l['id']) for l in lessons)}]::text[], {TEST['questions']}, {TEST['minutes']},
-          {js(TEST['plan'])})
+  insert into learn.tests (path_id, test_date, lessons, questions, minutes, plan, skip_skills)
+  values (v_id, {lit(TEST['date'])}, array[{', '.join(lit(x) for x in TEST['lessons'])}]::text[], {TEST['questions']}, {TEST['minutes']},
+          {js(TEST['plan'])},
+          array[{', '.join(lit(x['id']) for l in lessons if l['id'] in TEST['skip_lessons'] for x in l['skills'])}]::text[])
   on conflict (path_id) do nothing;
 end
 $$;
