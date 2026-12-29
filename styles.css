@@ -450,6 +450,10 @@ ul.mini li:first-child { border-top: 0; }
 .learn .nsum, .learn .nlist { margin: 8px 0 0; padding-inline-start: 20px; line-height: 1.7; }
 .learn .nsum li + li, .learn .nlist li + li { margin-top: 4px; }
 .learn .npart h4 { margin: 12px 0 0; font-size: .95rem; }
+.learn .versebox h4 { margin: 12px 0 4px; font-size: .95rem; }
+.learn .verse { padding: 8px 0; border-top: 1px solid var(--line); }
+.learn .verse p { margin: 0; }
+.learn .verse .vtext { font-size: 1.15rem; line-height: 1.9; }
 .learn .skill-head > button.small { margin: 2px 0 8px; }
 .learn blockquote.source { margin: 8px 0 12px; padding: 10px 14px; border-inline-start: 4px solid var(--accent, #888); background: var(--accent-soft); border-radius: 10px; }
 .learn textarea.typed { min-height: 160px; line-height: 1.6; }
