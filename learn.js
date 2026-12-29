@@ -97,7 +97,8 @@ export function openPath(view, supabase, pathId, onBack, start = null) {
       return;
     }
     const nextId = map.next?.id;
-    const lessons = map.lessons.map((lesson) => {
+    // a lesson whose topics are all off the coming test (0056) has nothing to show until after it
+    const lessons = map.lessons.filter((l) => l.skills.length).map((lesson) => {
       const hasNext = lesson.skills.some((s) => s.id === nextId);
       const done = lesson.total > 0 && lesson.mastered === lesson.total;
       return el('details', { class: 'lesson panel', open: hasNext },
