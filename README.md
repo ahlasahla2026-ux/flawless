@@ -75,6 +75,12 @@ After signing in:
   summary (prologue, then scenes); lines are paraphrases, not quotes from the class's translation. The plan:
   terms on Saturday 19.12 (one round), scene 2 on Sunday, scene 3 on Monday; the practice-test buttons are there
   any day.
+- **תנ״ך MASTER – מלכים ב׳** is a learning path for the Bible exam on 30.12.2026: 2 Kings 17–18 and 19:35–37. 5 lessons
+  (chapter 17, chapter 18, the end of chapter 19, comparing Israel and Judah, words and terms), 16 topics that cover the
+  40 exam topics, 145 quick questions and 13 written questions with the same coach as History, checked by AI with a
+  Bible teacher's rubric. A topic's notes also open its verses, with vowels and a plain explanation of each
+  (`kings2-verses.js`). The text follows Hebrew Wikisource (Miqra according to the Masorah, CC BY-SA 4.0); Sargon's
+  inscription is a free, shortened paraphrase. The plan is one evening: 5 rounds, a written question and a short test.
 - **Data science: academy prep** prepares a 9th grader for the Ministry of Education's "Academy in High School"
   track in data science (Sapir College's Introduction to Data Science, Statistics and Data Visualization). 4 lessons
   (descriptive statistics, graphs and conclusions, English for data, interview practice), 13 topics with study
@@ -245,6 +251,9 @@ Then redeploy (Deployments > ... > Redeploy) so the function picks them up.
    (rest days in a day plan) and [`0046_data_prep.sql`](supabase/migrations/0046_data_prep.sql) (made by
    `supabase/tools/data_prep_sql.py` from `supabase/content/data_prep.json`), and deploy `check-written` again
    for the data-science rubric.
+   For the Bible path: [`0059_bible_kings2.sql`](supabase/migrations/0059_bible_kings2.sql) (made by
+   `supabase/tools/bible_kings2_sql.py` from `supabase/content/bible_kings2.txt` and `bible_kings2_verses.txt`),
+   and deploy `check-written` again for the Bible rubric.
    For reminders: [`0022_reminders.sql`](supabase/migrations/0022_reminders.sql), then deploy the edge function
    `send-reminders` with JWT verification off (`supabase functions deploy send-reminders --no-verify-jwt`); the
    workflow `.github/workflows/reminders.yml` calls it (see Reminders below).

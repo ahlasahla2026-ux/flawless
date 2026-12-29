@@ -25,6 +25,13 @@ import { loadBoard, isMath, attachBoard } from './board.js';
 import { pathAskBar } from './path-ask.js';
 import { loadPathFiles, uploadPathFiles, materialsPanel } from './path-files.js';
 
+// 17 -> י״ז, for chapters and verses (up to 99).
+export function hebrewNumber(n) {
+  const letters = n === 15 ? 'טו' : n === 16 ? 'טז'
+    : ['', 'י', 'כ', 'ל', 'מ', 'נ', 'ס', 'ע', 'פ', 'צ'][Math.floor(n / 10)] + ['', 'א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ז', 'ח', 'ט'][n % 10];
+  return letters.length === 1 ? `${letters}\u05F3` : `${letters[0]}\u05F4${letters[1]}`;
+}
+
 const STATE_ICON = { mastered: '\uD83D\uDC51', learning: '\u25D0', not_started: '\u25CB' };
 
 // start (optional) opens a step straight away, from the learner's home (today.js):
@@ -199,7 +206,30 @@ export function openPath(view, supabase, pathId, onBack, start = null) {
       part('תאריכים', (notes.dates || []).map((d) => el('li', {}, el('b', { dir: 'ltr' }, d.date), ` \u2013 ${d.event}`))),
       part('אישים', (notes.people || []).map((p) => el('li', {}, el('b', {}, p.name), ` \u2013 ${p.role}`))),
       part('דמויות', (notes.characters || []).map((c) => el('li', {}, el('b', {}, c.name), ` \u2013 ${c.role}`))),
-      part('משפטים חשובים', (notes.lines || []).map((l) => el('li', {}, el('b', {}, l.who), `: \u201C${l.text}\u201D`))));
+      part('משפטים חשובים', (notes.lines || []).map((l) => el('li', {}, el('b', {}, l.who), `: \u201C${l.text}\u201D`))),
+      notes.passages?.length ? versesBox(notes.passages) : null);
+  }
+
+  // A Bible topic's verses, with vowels and a plain explanation under each. passages: [[chapter, from, to]].
+  // The text is a file of its own (kings2-verses.js), read only when the box is opened.
+  function versesBox(passages) {
+    const list = el('div', { class: 'verses' });
+    const box = el('details', { class: 'versebox' }, el('summary', {}, '\uD83D\uDCDC הפסוקים עם ניקוד והסבר'), list);
+    box.addEventListener('toggle', async () => {
+      if (!box.open || list.childElementCount) return;
+      try {
+        const { VERSES } = await import('./kings2-verses.js');
+        list.replaceChildren(...passages.flatMap(([chapter, from, to]) => [
+          el('h4', {}, `פרק ${hebrewNumber(chapter)}`),
+          ...Array.from({ length: to - from + 1 }, (_, i) => from + i).map((n) => el('div', { class: 'verse' },
+            el('p', { class: 'vtext' }, el('b', {}, `${hebrewNumber(n)} `), VERSES[chapter][n][0]),
+            el('p', { class: 'muted small' }, VERSES[chapter][n][1])))]));
+      } catch {
+        list.replaceChildren(el('p', { class: 'muted small' }, 'לא הצלחנו לטעון את הפסוקים. סגרו ופתחו שוב.'));
+        setTimeout(() => list.replaceChildren(), 4000);
+      }
+    });
+    return box;
   }
 
   function skillHeader(skill, state, run, openNotes = false) {

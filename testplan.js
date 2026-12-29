@@ -461,12 +461,13 @@ export function testScreens(ctx) {
 
   function drawWritten(work, back = { label: 'לתוכנית', go: drawPlan }) {
     const seq = ctx.current();
-    // Literature and data science are checked and coached like History (typed answers, tasks, a review);
+    // Literature, Bible and data science are checked and coached like History (typed answers, tasks, a review);
     // 'history' means any of them.
     const literature = work.subject === 'literature';
     const data = work.subject === 'data';
-    const history = work.subject === 'history' || literature || data;
-    const know = literature ? 'ידע מהמחזה' : data ? 'דוגמה או ידע משלכם' : 'ידע מהספר';
+    const bible = work.subject === 'bible';
+    const history = work.subject === 'history' || literature || data || bible;
+    const know = literature ? 'ידע מהמחזה' : bible ? 'פרטים מהפרק' : data ? 'דוגמה או ידע משלכם' : 'ידע מהספר';
     const checked = work.state === 'checked';
     const status = el('p', { class: 'msg', role: 'status' });
     const preview = el('img', { class: 'preview', alt: 'הצילום שלכם', hidden: true });
@@ -687,6 +688,8 @@ export function testScreens(ctx) {
               ? 'כתבו תשובה מלאה, כמו בבוחן: טענה, דוגמה מהמחזה (מי אמר או עשה מה) והסבר, ומושג ספרותי כשמתאים. בשאלה על קטע, היעזרו בקטע.'
               : data
               ? 'כתבו תשובה מלאה: בחישוב הראו את הדרך, בקטע באנגלית ענו בעברית וצטטו מהקטע, ובשאלת ראיון פתחו בתשובה ישירה ותנו דוגמה מוחשית מהחיים שלכם.'
+              : bible
+              ? 'כתבו תשובה מלאה, כמו במבחן: טענה, ציטוט או פרט מהפסוקים (עם פרק ופסוק) והסבר. בשאלת השוואה, כתבו מה דומה ומה שונה לפי אותו קריטריון.'
               : history
               ? 'כתבו תשובה מלאה, כמו בבחינה: עובדות (שמות, תאריכים, מושגים) והסבר. בשאלת מקור, היעזרו בקטע.'
               : work.is_proof

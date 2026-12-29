@@ -20,7 +20,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import Anthropic from "npm:@anthropic-ai/sdk";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { CHECK_PROMPT, CHECK_SCHEMA, DATA_PROMPT, HISTORY_COACH_PROMPT, HISTORY_PROMPT, HISTORY_SCHEMA, LITERATURE_PROMPT, validateCheck, validateHistory } from "./check.ts";
+import { BIBLE_PROMPT, CHECK_PROMPT, CHECK_SCHEMA, DATA_PROMPT, HISTORY_COACH_PROMPT, HISTORY_PROMPT, HISTORY_SCHEMA, LITERATURE_PROMPT, validateCheck, validateHistory } from "./check.ts";
 import { type Alert, alertText } from "./alert.ts";
 import { sendPush, signingKey } from "./webpush.ts";
 
@@ -117,10 +117,11 @@ Deno.serve(async (req: Request) => {
   const material = claim.data as { question: string; answer: string; steps: unknown; figure: string | null; is_proof: boolean;
                                    subject?: string; kind?: string | null; source?: string | null; source_note?: string | null;
                                    coach?: { tasks?: { v: string; t: string; quote?: boolean; know?: boolean }[] } | null };
-  // Literature and data science are checked like History (same fields, tasks and review), each with its own rubric.
+  // Literature, Bible and data science are checked like History (same fields, tasks and review), each with its own rubric.
   const literature = material.subject === "literature";
   const data = material.subject === "data";
-  const history = material.subject === "history" || literature || data;
+  const bible = material.subject === "bible";
+  const history = material.subject === "history" || literature || data || bible;
   const tasks = history ? (material.coach?.tasks ?? []).map(({ v, t, quote, know }) => ({ v, t, quote: !!quote, know: !!know })) : [];
 
   const release = () => supabase.rpc("learn_written_store", { p_user: userId, p_id: id, p_result: null });
@@ -129,7 +130,7 @@ Deno.serve(async (req: Request) => {
   const request = {
     model,
     max_tokens: 8000,
-    system: history ? (literature ? LITERATURE_PROMPT : data ? DATA_PROMPT : HISTORY_PROMPT) + HISTORY_COACH_PROMPT : CHECK_PROMPT,
+    system: history ? (literature ? LITERATURE_PROMPT : bible ? BIBLE_PROMPT : data ? DATA_PROMPT : HISTORY_PROMPT) + HISTORY_COACH_PROMPT : CHECK_PROMPT,
     output_config: { effort: "medium", format: { type: "json_schema", schema: history ? HISTORY_SCHEMA : CHECK_SCHEMA } },
     messages: [{
       role: "user",
