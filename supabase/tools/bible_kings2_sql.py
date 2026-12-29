@@ -31,7 +31,7 @@ SOURCE = {"subject": "bible", "book": "מלכים ב׳", "chapters": "י״ז–�
                   "Wikisource (Miqra according to the Masorah). Sargon's inscription is a free, shortened paraphrase."}
 PATH_NAME = "תנ״ך MASTER – מלכים ב׳"
 TEST = {"date": "2026-12-30", "questions": 25, "minutes": 40,
-        "plan": [{"day": "2026-12-29", "kind": "daily", "lessons": ["k17", "k18", "k19", "cmp", "w"], "rounds": 5, "quiz": 20}]}
+        "plan": [{"day": "2026-12-29", "kind": "daily", "lessons": ["w17", "w18", "k17", "k18", "k19", "cmp"], "rounds": 6, "quiz": 20}]}
 TOPICS = {f"17.{i}" for i in range(1, 15)} | {f"18.{i}" for i in range(1, 14)} | {f"19.{i}" for i in range(1, 7)} \
     | {f"c.{i}" for i in range(1, 8)} | {"w"}
 
